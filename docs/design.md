@@ -44,10 +44,10 @@ transaction, not from a user moving the set.
 | 4 | WASHING | DECONTAMINATION | A matching cycle record has result FAIL. | System (washer API key) |
 | 5 | WASHING | DECONTAMINATION | The started washer load is aborted, with a reason. | TECHNICIAN |
 | 6 | INSPECTION | STERILIZATION | Inspection PASS is recorded for this round, and the sterilizer load holding the set is started. No other started load on that machine. | TECHNICIAN |
-| 7 | INSPECTION | DECONTAMINATION | Inspection FAIL is recorded, with a reason. | TECHNICIAN |
+| 7 | INSPECTION | DECONTAMINATION | Inspection FAIL is recorded, with a reason. After a PASS this is only possible while the set is not in a sterilizer load. | TECHNICIAN |
 | 8 | STERILIZATION | STORAGE | The load's cycle result is PASS. The indicator may still be PENDING. | TECHNICIAN |
 | 9 | STERILIZATION | DECONTAMINATION | The load's cycle result is FAIL. | TECHNICIAN |
-| 10 | STORAGE | IN_USE | A fictional case reference is given. The load used in this round has not been recalled. | TECHNICIAN |
+| 10 | STORAGE | IN_USE | A fictional case reference like CASE-0001 is given. The load used in this round has not been recalled and its indicator is not FAIL. | TECHNICIAN |
 | 11 | STORAGE | DECONTAMINATION | The set is returned unused, with a reason. | TECHNICIAN |
 | 12 | STORAGE | QUARANTINE | The load used in the set's current round is recalled, after a failed indicator or by hand (DR-014). | System (SUPERVISOR starts the recall) |
 | 13 | IN_USE | DECONTAMINATION | The set comes back after use. | TECHNICIAN |
@@ -111,7 +111,7 @@ erDiagram
         bigint id PK
         string machine_id FK
         string status "OPEN, STARTED, PASSED, FAILED"
-        string indicator_result "PENDING, PASS, FAIL"
+        string indicator_result "PENDING, PASS, FAIL, null before a cycle PASS"
         timestamp started_at "nullable"
         timestamp recalled_at "nullable"
         string recall_reason "nullable"
@@ -353,6 +353,41 @@ machines, because a browser never sends an API key by itself.
 **Rejected:** a technical user account for each washer. It would need a password
 and a session, and the audit log could not tell machines from people.
 
+### DR-020: Washer and sterilizer loads are separate tables
+
+They look alike until they are started, but they end differently: one by a
+machine record, the other by a user and later by an indicator. The rules for sets
+are shared, because both kinds of load go through the same service for sets.
+
+**Rejected:** one load table with a type. Several columns and status values would
+be valid for only one of the types, and constraints would become harder to read.
+
+### DR-021: The database also checks the order of a round
+
+A round can only have a sterilizer load after an inspection PASS, and a case
+reference only after a sterilizer load. The application checks this first and
+gives a clear error. The constraints are the second barrier against a bug.
+
+**Rejected:** checking only in the application. This order is the reason a set
+can be trusted, so one mistake in the code should not be enough to break it.
+
+### DR-022: A case reference is CASE- and four digits
+
+The format (*assumption*) is checked in the application and in the database, so a
+patient name cannot be stored by accident.
+
+**Rejected:** free text with a note not to enter patient data. People make
+mistakes, and the audit log cannot be corrected afterwards.
+
+### DR-023: A pending indicator warns but does not block
+
+Issuing such a set is allowed. The answer contains a warning, and the audit event
+stores the indicator result at that moment, so it is visible later what was known
+when the set was issued.
+
+**Rejected:** blocking the set until the indicator result arrives. It is safer,
+but the recall exists because sets are used before the result is known.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -381,5 +416,7 @@ option that is safest for a set: when in doubt, it is reprocessed.
 - Failed logins are not limited or locked out.
 - An API key cannot be replaced or withdrawn yet. This needs a change in the
   database.
+- Issuing cannot be undone. A set issued by mistake goes back through
+  DECONTAMINATION and its round keeps the case reference.
 - An unused open load cannot be deleted, only emptied and used again.
 - Sessions are kept in memory, so a restart logs everyone out.

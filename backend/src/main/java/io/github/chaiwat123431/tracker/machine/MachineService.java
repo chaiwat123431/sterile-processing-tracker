@@ -33,15 +33,14 @@ public class MachineService {
 	@Transactional
 	String registerWasher(String id, LoggedInUser user) {
 		String apiKey = ApiKeys.generate();
-		try {
-			machines.saveAndFlush(new Machine(id, MachineType.WASHER, ApiKeys.hash(apiKey)));
-		}
-		catch (DataIntegrityViolationException e) {
-			throw new ApiException(HttpStatus.CONFLICT, "MACHINE_ID_TAKEN", "A machine with this id already exists.");
-		}
-		auditLog.record(Actor.user(user), AuditAction.MACHINE_REGISTERED, "MACHINE", id, null,
-				Map.of("type", MachineType.WASHER), null);
+		save(new Machine(id, MachineType.WASHER, ApiKeys.hash(apiKey)), user);
 		return apiKey;
+	}
+
+	@PreAuthorize("hasRole('SUPERVISOR')")
+	@Transactional
+	void registerSterilizer(String id, LoggedInUser user) {
+		save(new Machine(id, MachineType.STERILIZER, null), user);
 	}
 
 	@Transactional(readOnly = true)
@@ -54,6 +53,17 @@ public class MachineService {
 		if (!machines.existsByIdAndType(id, type)) {
 			throw new ApiException(HttpStatus.NOT_FOUND, "MACHINE_NOT_FOUND", "No " + type + " has this id.");
 		}
+	}
+
+	private void save(Machine machine, LoggedInUser user) {
+		try {
+			machines.saveAndFlush(machine);
+		}
+		catch (DataIntegrityViolationException e) {
+			throw new ApiException(HttpStatus.CONFLICT, "MACHINE_ID_TAKEN", "A machine with this id already exists.");
+		}
+		auditLog.record(Actor.user(user), AuditAction.MACHINE_REGISTERED, "MACHINE", machine.getId(), null,
+				Map.of("type", machine.getType()), null);
 	}
 
 }

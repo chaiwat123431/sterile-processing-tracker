@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.github.chaiwat123431.tracker.error.ApiException;
+import io.github.chaiwat123431.tracker.machine.CycleResult;
 import io.github.chaiwat123431.tracker.machine.LoggedInMachine;
 import io.github.chaiwat123431.tracker.washing.CycleRecordService.Receipt;
 

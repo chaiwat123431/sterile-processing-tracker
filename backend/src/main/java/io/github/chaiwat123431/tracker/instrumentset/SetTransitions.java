@@ -7,6 +7,10 @@ import static io.github.chaiwat123431.tracker.instrumentset.SetState.QUARANTINE;
 import static io.github.chaiwat123431.tracker.instrumentset.SetState.STERILIZATION;
 import static io.github.chaiwat123431.tracker.instrumentset.SetState.STORAGE;
 import static io.github.chaiwat123431.tracker.instrumentset.SetState.WASHING;
+import static io.github.chaiwat123431.tracker.instrumentset.SetTransitions.Trigger.INSPECTION_RESULT;
+import static io.github.chaiwat123431.tracker.instrumentset.SetTransitions.Trigger.ISSUE;
+import static io.github.chaiwat123431.tracker.instrumentset.SetTransitions.Trigger.LOAD;
+import static io.github.chaiwat123431.tracker.instrumentset.SetTransitions.Trigger.USER;
 import static io.github.chaiwat123431.tracker.user.Role.SUPERVISOR;
 import static io.github.chaiwat123431.tracker.user.Role.TECHNICIAN;
 
@@ -21,30 +25,42 @@ import io.github.chaiwat123431.tracker.user.Role;
 /** The transition table from docs/design.md. Anything that is not listed is refused. */
 final class SetTransitions {
 
+	/** What makes a set change its state. */
+	enum Trigger {
+
+		/** A user asks for the new state directly. */
+		USER,
+		/** Something happened to the load holding the set. */
+		LOAD, INSPECTION_RESULT, ISSUE
+
+	}
+
 	private static final List<Rule> RULES = List.of(
-			byLoad(DECONTAMINATION, WASHING),
-			byLoad(WASHING, INSPECTION),
-			byLoad(WASHING, DECONTAMINATION),
-			byLoad(INSPECTION, STERILIZATION),
-			byUser(INSPECTION, DECONTAMINATION, TECHNICIAN, true),
-			byLoad(STERILIZATION, STORAGE),
-			byLoad(STERILIZATION, DECONTAMINATION),
-			// Issuing a set depends on whether its sterilizer load was recalled.
-			byLoad(STORAGE, IN_USE),
-			byUser(STORAGE, DECONTAMINATION, TECHNICIAN, true),
-			byLoad(STORAGE, QUARANTINE),
-			byUser(IN_USE, DECONTAMINATION, TECHNICIAN, false),
-			byUser(QUARANTINE, DECONTAMINATION, SUPERVISOR, true));
+			new Rule(DECONTAMINATION, WASHING, LOAD),
+			new Rule(WASHING, INSPECTION, LOAD),
+			new Rule(WASHING, DECONTAMINATION, LOAD),
+			new Rule(INSPECTION, STERILIZATION, LOAD),
+			new Rule(INSPECTION, DECONTAMINATION, INSPECTION_RESULT),
+			new Rule(STERILIZATION, STORAGE, LOAD),
+			new Rule(STERILIZATION, DECONTAMINATION, LOAD),
+			new Rule(STORAGE, IN_USE, ISSUE),
+			new Rule(STORAGE, DECONTAMINATION, USER, TECHNICIAN, true),
+			new Rule(STORAGE, QUARANTINE, LOAD),
+			new Rule(IN_USE, DECONTAMINATION, USER, TECHNICIAN, false),
+			new Rule(QUARANTINE, DECONTAMINATION, USER, SUPERVISOR, true));
 
 	private SetTransitions() {
 	}
 
-	/** A change that a user asks for directly. */
 	static void checkByUser(SetState from, SetState to, Role role, String reason) {
 		Rule rule = find(from, to);
-		if (rule.byLoad) {
+		if (rule.trigger == LOAD) {
 			throw new ApiException(HttpStatus.CONFLICT, "LOAD_REQUIRED",
 					"Going from " + from + " to " + to + " needs a washer or sterilizer load.");
+		}
+		if (rule.trigger != USER) {
+			throw new ApiException(HttpStatus.CONFLICT, "OTHER_ENDPOINT_REQUIRED",
+					"Inspecting and issuing a set have their own endpoints.");
 		}
 		if (!role.covers(rule.role)) {
 			throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only a supervisor can do this.");
@@ -54,9 +70,9 @@ final class SetTransitions {
 		}
 	}
 
-	/** A change that follows from what happened to the load holding the set. */
-	static void checkByLoad(SetState from, SetState to) {
-		if (!find(from, to).byLoad) {
+	/** For all other triggers. Their own conditions are checked where they happen. */
+	static void check(SetState from, SetState to, Trigger trigger) {
+		if (find(from, to).trigger != trigger) {
 			throw notAllowed(from, to);
 		}
 	}
@@ -73,15 +89,12 @@ final class SetTransitions {
 				"A set cannot go from " + from + " to " + to + ".");
 	}
 
-	private static Rule byLoad(SetState from, SetState to) {
-		return new Rule(from, to, true, TECHNICIAN, false);
-	}
+	private record Rule(SetState from, SetState to, Trigger trigger, Role role, boolean needsReason) {
 
-	private static Rule byUser(SetState from, SetState to, Role role, boolean needsReason) {
-		return new Rule(from, to, false, role, needsReason);
-	}
+		Rule(SetState from, SetState to, Trigger trigger) {
+			this(from, to, trigger, TECHNICIAN, false);
+		}
 
-	private record Rule(SetState from, SetState to, boolean byLoad, Role role, boolean needsReason) {
 	}
 
 }

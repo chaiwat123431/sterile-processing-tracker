@@ -1,5 +1,6 @@
 package io.github.chaiwat123431.tracker.instrumentset;
 
+import io.github.chaiwat123431.tracker.instrumentset.SetTransitions.Trigger;
 import io.github.chaiwat123431.tracker.user.Role;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,7 +36,7 @@ class InstrumentSet {
 		this.state = SetState.DECONTAMINATION;
 	}
 
-	// These two methods are the only way to change the state, so the transition
+	// These methods are the only way to change the state, so the transition
 	// rules cannot be skipped.
 
 	void changeState(SetState to, Role role, String reason) {
@@ -44,8 +45,18 @@ class InstrumentSet {
 	}
 
 	void changeStateByLoad(SetState to) {
-		SetTransitions.checkByLoad(state, to);
+		SetTransitions.check(state, to, Trigger.LOAD);
 		state = to;
+	}
+
+	void failInspection() {
+		SetTransitions.check(state, SetState.DECONTAMINATION, Trigger.INSPECTION_RESULT);
+		state = SetState.DECONTAMINATION;
+	}
+
+	void issue() {
+		SetTransitions.check(state, SetState.IN_USE, Trigger.ISSUE);
+		state = SetState.IN_USE;
 	}
 
 	Long getId() {

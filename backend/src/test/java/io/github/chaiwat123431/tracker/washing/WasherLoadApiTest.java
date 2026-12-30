@@ -7,16 +7,13 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.chaiwat123431.tracker.IntegrationTest;
 import io.github.chaiwat123431.tracker.TestApi;
@@ -36,9 +33,6 @@ class WasherLoadApiTest {
 
 	@Autowired
 	private JdbcTemplate jdbc;
-
-	@Autowired
-	private TransactionTemplate transaction;
 
 	@Autowired
 	private WasherLoadService service;
@@ -208,7 +202,7 @@ class WasherLoadApiTest {
 		Long first = idOf(api.washerLoad(washer, technician));
 		Long second = idOf(api.washerLoad(washer, technician));
 
-		assertConflict(() -> service.addSet(first, barcode, technician),
+		api.assertConflict(() -> service.addSet(first, barcode, technician),
 				() -> service.addSet(second, barcode, technician));
 	}
 
@@ -217,18 +211,10 @@ class WasherLoadApiTest {
 		String load = api.washerLoad(washer, technician, barcode);
 		String late = api.set();
 
-		assertConflict(() -> service.addSet(idOf(load), late, technician), () -> run(() -> api.start(load, technician)));
+		api.assertConflict(() -> service.addSet(idOf(load), late, technician), () -> run(() -> api.start(load, technician)));
 
 		assertThat(api.stateOf(late, technician)).isEqualTo("DECONTAMINATION");
 		api.get(load, technician).andExpect(jsonPath("$.sets", hasSize(1)));
-	}
-
-	/** Runs the second change after the first one has read its data, but before it commits. */
-	private void assertConflict(Runnable first, Runnable second) {
-		assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-			first.run();
-			CompletableFuture.runAsync(second).join();
-		})).isInstanceOf(OptimisticLockingFailureException.class);
 	}
 
 	private static void run(Callable<ResultActions> request) {
