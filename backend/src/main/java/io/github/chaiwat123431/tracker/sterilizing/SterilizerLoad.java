@@ -32,6 +32,10 @@ class SterilizerLoad {
 
 	private Instant startedAt;
 
+	private Instant recalledAt;
+
+	private String recallReason;
+
 	@Version
 	private long version;
 
@@ -69,6 +73,41 @@ class SterilizerLoad {
 		}
 	}
 
+	/** PENDING to PASS or FAIL, and PASS to FAIL. A FAIL is final. */
+	void recordIndicator(IndicatorResult result) {
+		requirePassedCycle();
+		boolean allowed = switch (indicatorResult) {
+			case PENDING -> result != IndicatorResult.PENDING;
+			case PASS -> result == IndicatorResult.FAIL;
+			case FAIL -> false;
+		};
+		if (!allowed) {
+			throw new ApiException(HttpStatus.CONFLICT, "INDICATOR_CHANGE_NOT_ALLOWED",
+					"The indicator result cannot change from " + indicatorResult + " to " + result + ".");
+		}
+		indicatorResult = result;
+	}
+
+	void recall(String reason) {
+		requirePassedCycle();
+		if (isRecalled()) {
+			throw new ApiException(HttpStatus.CONFLICT, "ALREADY_RECALLED", "This load was already recalled.");
+		}
+		recalledAt = Instant.now();
+		recallReason = reason;
+	}
+
+	boolean isRecalled() {
+		return recalledAt != null;
+	}
+
+	private void requirePassedCycle() {
+		if (status != SterilizerLoadStatus.PASSED) {
+			throw new ApiException(HttpStatus.CONFLICT, "CYCLE_NOT_PASSED",
+					"This needs a load with a passed cycle. This one is " + status + ".");
+		}
+	}
+
 	Long getId() {
 		return id;
 	}
@@ -87,6 +126,14 @@ class SterilizerLoad {
 
 	Instant getStartedAt() {
 		return startedAt;
+	}
+
+	Instant getRecalledAt() {
+		return recalledAt;
+	}
+
+	String getRecallReason() {
+		return recallReason;
 	}
 
 	long getVersion() {

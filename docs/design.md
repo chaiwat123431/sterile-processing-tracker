@@ -47,7 +47,7 @@ transaction, not from a user moving the set.
 | 7 | INSPECTION | DECONTAMINATION | Inspection FAIL is recorded, with a reason. After a PASS this is only possible while the set is not in a sterilizer load. | TECHNICIAN |
 | 8 | STERILIZATION | STORAGE | The load's cycle result is PASS. The indicator may still be PENDING. | TECHNICIAN |
 | 9 | STERILIZATION | DECONTAMINATION | The load's cycle result is FAIL. | TECHNICIAN |
-| 10 | STORAGE | IN_USE | A fictional case reference like CASE-0001 is given. The load used in this round has not been recalled and its indicator is not FAIL. | TECHNICIAN |
+| 10 | STORAGE | IN_USE | A fictional case reference like CASE-0001 is given. The load used in this round has not been recalled. | TECHNICIAN |
 | 11 | STORAGE | DECONTAMINATION | The set is returned unused, with a reason. | TECHNICIAN |
 | 12 | STORAGE | QUARANTINE | The load used in the set's current round is recalled, after a failed indicator or by hand (DR-014). | System (SUPERVISOR starts the recall) |
 | 13 | IN_USE | DECONTAMINATION | The set comes back after use. | TECHNICIAN |
@@ -64,6 +64,7 @@ erDiagram
     MACHINE ||--o{ STERILIZER_LOAD : "runs"
     MACHINE ||--o{ CYCLE_RECORD : "sends"
     WASHER_LOAD |o--o| CYCLE_RECORD : "is proven by"
+    REPROCESSING_ROUND ||--o| RECALLED_SET : "was recalled as"
     APP_USER |o--o{ AUDIT_EVENT : "causes"
     MACHINE |o--o{ AUDIT_EVENT : "causes"
 
@@ -117,6 +118,12 @@ erDiagram
         string recall_reason "nullable"
         bigint version "optimistic lock"
     }
+    RECALLED_SET {
+        bigint id PK
+        bigint round_id FK "unique, the round that used the load"
+        string state_at_recall
+        int round_at_recall "can be a later round"
+    }
     APP_USER {
         bigint id PK
         string username UK
@@ -162,14 +169,16 @@ loads, and a recall would have to work out which of them counted.
 
 The recall selects the rounds that used the recalled load. For each round:
 
-| Situation | Action |
-|---|---|
-| It is the set's current round and the set is in STORAGE | Move to QUARANTINE |
-| The round has a case reference (set is IN_USE or was used earlier) | Report with the case reference, do not move |
-| The round ended without use | Report, do not move |
+| Situation | Action | Category in the report |
+|---|---|---|
+| The set is still in use from this round | Report with the case reference | IN_USE |
+| It was used in this round and has come back | Report with the case reference | USED_AND_RETURNED |
+| It is in STORAGE in this same round | Move to QUARANTINE | QUARANTINED |
+| It left storage without being used | Report | RETURNED_UNUSED |
 
-A set that was used and has since been sterilized in a good load stays where it
-is, but its earlier use is still reported.
+The order is the urgency: a set in use now comes first. A set that was used and has
+since been sterilized in another load stays where it is, but its earlier use is
+still reported.
 
 **Rejected:** looking up the last sterilizer load of each set. It misses sets
 that have already started another round, and those are the ones that were used.
@@ -250,13 +259,14 @@ backwards transition that does not exist in the real process.
 ### DR-010: An indicator result can change only from PASS to FAIL
 
 It can be recorded only after a cycle PASS. A wrong PASS can be corrected to
-FAIL, which starts the recall. A FAIL is final.
+FAIL, which starts the recall in the same transaction. A FAIL is final. The
+database refuses a FAIL on a load that is not recalled.
 
 **Rejected:** making every result final. A mistyped PASS would then leave
 unsterile sets in storage. Also rejected: allowing FAIL to PASS, because it
 would quietly cancel a recall.
 
-### DR-011: Optimistic locking, and a recall retries
+### DR-011: Optimistic locking for users, short locks for recalls and records
 
 Sets, rounds and loads have a version. If two users change the same row, the
 second one gets 409 and reloads. To change a set or start a load, the client also
@@ -264,12 +274,29 @@ sends the version it last saw, so a change based on an old screen is refused.
 Scanning raises the version of the load, so a scan and a start cannot both succeed
 at the same moment.
 
-A recall is different: if a set is issued at the same moment, the whole recall is
-run again on the new data and reports that set as used.
-
-A cycle record is also different. A washer cannot reload and decide, so the record
+A cycle record is different. A washer cannot reload and decide, so the record
 locks the started load for its short transaction. If a user is aborting the load,
 the record waits and is then stored as unmatched.
+
+A recall is different too. It must not fail because someone is using one of the
+sets, so it takes two locks in its transaction:
+
+1. **The load.** A second recall or indicator result waits and then sees the first.
+2. **All sets that used the load,** in the order of their id. Only then are their
+   rounds read.
+
+This decides what happens when a set is issued during a recall:
+
+| Who gets the set first | Result |
+|---|---|
+| The issue | The recall waits for it, then finds the set IN_USE and reports it with its case. |
+| The recall | The issue waits, then fails with 409 because the version has changed. The set is in QUARANTINE. |
+
+Transactions that change several sets always do it in the order of the id, so two
+of them cannot wait for each other's sets.
+
+An earlier version of this decision let the recall run again after a conflict.
+The locks give the same result without a retry that could itself fail.
 
 **Rejected:** locking rows while a user is working on them. Conflicts are rare
 here, and a forgotten lock would block other users.
@@ -301,7 +328,11 @@ one database and hard across several.
 Some problems are not found by the indicator, for example a cycle result that
 was typed in wrong. A supervisor can recall any load with a cycle PASS and must
 give a reason. The same recall logic runs as for a failed indicator (DR-003), so
-both give the same report. A load is recalled once, and a recall is final.
+both give the same report.
+
+A load is recalled once, and a recall is final. If the indicator fails after a
+recall by hand, the result is recorded without a second recall. If it passes, the
+recall stays, because the supervisor's reason still exists.
 
 **Rejected:** editing the cycle result to FAIL. It would hide that the sets had
 been released. Also rejected: recording a false indicator FAIL to force a
@@ -388,6 +419,48 @@ when the set was issued.
 **Rejected:** blocking the set until the indicator result arrives. It is safer,
 but the recall exists because sets are used before the result is known.
 
+### DR-024: The report stores the past and looks up the present
+
+At the recall, the state and round of each set are written to `recalled_set`, and
+a trigger refuses every later change. Where the set is now is read when the report
+is opened. The category follows the present: when a set in use comes back, it
+moves from IN_USE to USED_AND_RETURNED.
+
+**Rejected:** saving the whole report as one document. It would be out of date as
+soon as a set moves. Also rejected: working out the past from the audit log, which
+would make the report depend on the exact wording of old events.
+
+### DR-025: The report lists other loads to review, but does not recall them
+
+A failed indicator may mean that the sterilizer was already failing earlier. The
+report lists the loads of the same sterilizer that have no passed indicator
+themselves and none between them and the recalled load. This covers the time from
+the last passed indicator before the recalled load to the next one after it. Loads
+that are still running are listed. Loads with a failed cycle are not, because their
+sets were all sent back. The list is always current, so it gets shorter when
+indicators pass. A supervisor decides about each load.
+
+The range is taken from the CDC Guideline for Disinfection and Sterilization in
+Healthcare Facilities, 2008, recommendation 16.e. After a single positive indicator
+with a method other than steam, it treats items as nonsterile "dating from the
+sterilization cycle having the last negative biologic indicator to the next cycle
+showing satisfactory biologic indicator results" ([CDC recommendations][cdc-rec]).
+"Negative" there is a passed indicator here.
+
+For steam the guideline is less strict: a single positive test does not require a
+recall of objects other than implants, unless the sterilizer or the procedure is
+defective (16.f). It describes the wider range as "a more conservative approach"
+([CDC sterilizing practices][cdc-practice]). The tracker does not know the method
+of a sterilizer, so it always shows the wider range. Recalling the failed load
+itself after one failed indicator is also stricter than 16.f. That is a rule of
+this project.
+
+**Rejected:** recalling all these loads automatically. It could empty the storage
+because of one bad test, and the guideline leaves room for judgement.
+
+[cdc-rec]: https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/summary-recommendations.html
+[cdc-practice]: https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/sterilizing-practices.html
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -409,6 +482,9 @@ option that is safest for a set: when in doubt, it is reprocessed.
 
 ## Known limits
 
+- The tracker does not know which loads contain implants or which method a
+  sterilizer uses. Guidelines treat these differently (DR-025).
+- The report does not record what was done about a set that was used.
 - Storage expiry dates and single instruments inside a set are not tracked.
 - Sterilizer results are typed in by a user, not sent by the machine.
 - There is no screen or endpoint to manage users. Outside the demo profile they

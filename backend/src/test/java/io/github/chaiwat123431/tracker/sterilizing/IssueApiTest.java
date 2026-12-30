@@ -37,10 +37,13 @@ class IssueApiTest {
 
 	private String barcode;
 
+	private String load;
+
 	@BeforeEach
 	void storeASet() throws Exception {
 		technician = users.create(Role.TECHNICIAN);
-		barcode = api.storedSet(technician);
+		barcode = api.inspectedSet(technician);
+		load = api.storedLoad(api.sterilizer(), technician, barcode);
 	}
 
 	@Test
@@ -62,7 +65,7 @@ class IssueApiTest {
 
 	@Test
 	void issuingAfterAPassedIndicatorGivesNoWarning() throws Exception {
-		setIndicator("PASS");
+		api.indicator(load, users.create(Role.SUPERVISOR), "PASS").andExpect(status().isOk());
 
 		issue(barcode, "CASE-0001").andExpect(status().isOk())
 			.andExpect(jsonPath("$.indicatorResult").value("PASS"))
@@ -70,11 +73,13 @@ class IssueApiTest {
 	}
 
 	@Test
-	void refusesASetWhoseIndicatorFailed() throws Exception {
-		setIndicator("FAIL");
+	void refusesASetFromARecalledLoad() throws Exception {
+		api.indicator(load, users.create(Role.SUPERVISOR), "FAIL").andExpect(status().isOk());
+		refused(issue(barcode, "CASE-0001"), "LOAD_RECALLED");
 
-		refused(issue(barcode, "CASE-0001"), "INDICATOR_FAILED");
-		assertThat(api.stateOf(barcode, technician)).isEqualTo("STORAGE");
+		// Even if the set were still in storage.
+		jdbc.update("UPDATE instrument_set SET state = 'STORAGE' WHERE barcode = ?", barcode);
+		refused(issue(barcode, "CASE-0001"), "LOAD_RECALLED");
 	}
 
 	@ParameterizedTest
@@ -126,18 +131,8 @@ class IssueApiTest {
 			.hasMessageContaining("round_used_after_sterilization");
 	}
 
-	// There is no endpoint for indicator results yet.
-	private void setIndicator(String result) {
-		jdbc.update("""
-				UPDATE sterilizer_load SET indicator_result = ? WHERE id = (
-				    SELECT sterilizer_load_id FROM reprocessing_round
-				    WHERE set_id = (SELECT id FROM instrument_set WHERE barcode = ?))""", result, barcode);
-	}
-
 	private ResultActions issue(String barcode, String caseReference) throws Exception {
-		return api.post("/api/sets/" + barcode + "/issue", technician, """
-				{"caseReference": "%s", "version": %d}""".formatted(caseReference,
-				api.versionOf(barcode, technician)));
+		return api.issue(barcode, technician, caseReference);
 	}
 
 	private static void refused(ResultActions result, String code) throws Exception {

@@ -23,7 +23,7 @@ import io.github.chaiwat123431.tracker.user.LoggedInUser;
 @Service
 public class InstrumentSetService {
 
-	private static final String ENTITY_TYPE = "INSTRUMENT_SET";
+	static final String ENTITY_TYPE = "INSTRUMENT_SET";
 
 	private final InstrumentSetRepository sets;
 
@@ -159,6 +159,11 @@ public class InstrumentSetService {
 		}
 	}
 
+	@Transactional(propagation = Propagation.MANDATORY)
+	void quarantine(InstrumentSet set, Actor actor, String reason) {
+		apply(set, () -> set.changeStateByLoad(SetState.QUARANTINE), actor, reason);
+	}
+
 	@Transactional(readOnly = true)
 	public List<SetSummary> loadContent(LoadType type, Long loadId) {
 		return inLoad(type, loadId).stream()
@@ -200,7 +205,7 @@ public class InstrumentSetService {
 	private List<InstrumentSet> inLoad(LoadType type, Long loadId) {
 		List<ReprocessingRound> loadRounds = type == LoadType.WASHER ? rounds.findByWasherLoadIdOrderById(loadId)
 				: rounds.findBySterilizerLoadIdOrderById(loadId);
-		return sets.findAllById(loadRounds.stream().map(ReprocessingRound::getSetId).toList());
+		return sets.findByIdInOrderById(loadRounds.stream().map(ReprocessingRound::getSetId).toList());
 	}
 
 	private static void requireVersion(InstrumentSet set, long expectedVersion) {

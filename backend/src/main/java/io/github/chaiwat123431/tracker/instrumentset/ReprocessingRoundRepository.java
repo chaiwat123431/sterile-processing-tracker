@@ -10,6 +10,8 @@ interface ReprocessingRoundRepository extends JpaRepository<ReprocessingRound, L
 
 	ReprocessingRound findFirstBySetIdOrderByRoundNumberDesc(Long setId);
 
+	ReprocessingRound findBySetIdAndSterilizerLoadId(Long setId, Long sterilizerLoadId);
+
 	List<ReprocessingRound> findByWasherLoadIdOrderById(Long washerLoadId);
 
 	List<ReprocessingRound> findBySterilizerLoadIdOrderById(Long sterilizerLoadId);
