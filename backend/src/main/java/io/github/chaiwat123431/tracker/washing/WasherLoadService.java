@@ -15,8 +15,10 @@ import io.github.chaiwat123431.tracker.audit.AuditAction;
 import io.github.chaiwat123431.tracker.audit.AuditLog;
 import io.github.chaiwat123431.tracker.error.ApiException;
 import io.github.chaiwat123431.tracker.instrumentset.InstrumentSetService;
+import io.github.chaiwat123431.tracker.instrumentset.LoadType;
 import io.github.chaiwat123431.tracker.instrumentset.SetState;
 import io.github.chaiwat123431.tracker.instrumentset.SetSummary;
+import io.github.chaiwat123431.tracker.machine.CycleResult;
 import io.github.chaiwat123431.tracker.machine.MachineService;
 import io.github.chaiwat123431.tracker.machine.MachineType;
 import io.github.chaiwat123431.tracker.user.LoggedInUser;
@@ -51,13 +53,13 @@ class WasherLoadService {
 	@Transactional
 	void addSet(Long id, String barcode, LoggedInUser user) {
 		findToChangeContent(id).requireOpen();
-		sets.addToWasherLoad(barcode, id, Actor.user(user));
+		sets.addToLoad(LoadType.WASHER, id, barcode, Actor.user(user));
 	}
 
 	@Transactional
 	void removeSet(Long id, String barcode, LoggedInUser user) {
 		findToChangeContent(id).requireOpen();
-		sets.removeFromWasherLoad(barcode, id, Actor.user(user));
+		sets.removeFromLoad(LoadType.WASHER, id, barcode, Actor.user(user));
 	}
 
 	@Transactional
@@ -68,7 +70,7 @@ class WasherLoadService {
 			throw new ApiException(HttpStatus.CONFLICT, "STALE_VERSION",
 					"Someone else changed this. Reload and try again.");
 		}
-		if (sets.washerLoadContent(id).isEmpty()) {
+		if (sets.loadContent(LoadType.WASHER, id).isEmpty()) {
 			throw new ApiException(HttpStatus.CONFLICT, "LOAD_EMPTY", "Scan at least one set before starting.");
 		}
 
@@ -81,7 +83,7 @@ class WasherLoadService {
 			throw new ApiException(HttpStatus.CONFLICT, "MACHINE_BUSY", "This machine already has a started load.");
 		}
 		audit(load, Actor.user(user), AuditAction.LOAD_STARTED, before, null);
-		sets.moveWasherLoad(id, SetState.WASHING, Actor.user(user), null);
+		sets.moveLoad(LoadType.WASHER, id, SetState.WASHING, Actor.user(user), null);
 	}
 
 	@Transactional
@@ -91,7 +93,7 @@ class WasherLoadService {
 		load.abort();
 		loads.flush();
 		audit(load, Actor.user(user), AuditAction.LOAD_ABORTED, before, reason);
-		sets.moveWasherLoad(id, SetState.DECONTAMINATION, Actor.user(user), reason);
+		sets.moveLoad(LoadType.WASHER, id, SetState.DECONTAMINATION, Actor.user(user), reason);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -100,7 +102,7 @@ class WasherLoadService {
 		load.finish(result);
 		audit(load, washer, AuditAction.LOAD_FINISHED, before, null);
 		SetState next = result == CycleResult.PASS ? SetState.INSPECTION : SetState.DECONTAMINATION;
-		sets.moveWasherLoad(load.getId(), next, washer, null);
+		sets.moveLoad(LoadType.WASHER, load.getId(), next, washer, null);
 	}
 
 	@Transactional(readOnly = true)
@@ -110,7 +112,7 @@ class WasherLoadService {
 
 	@Transactional(readOnly = true)
 	LoadDetails details(Long id) {
-		return new LoadDetails(find(id), sets.washerLoadContent(id));
+		return new LoadDetails(find(id), sets.loadContent(LoadType.WASHER, id));
 	}
 
 	private WasherLoad find(Long id) {

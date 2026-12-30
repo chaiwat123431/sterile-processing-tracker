@@ -43,6 +43,11 @@ Programs should check `code`; `detail` is for people and may change.
 | 409 | `BARCODE_TAKEN` | The barcode is already registered. |
 | 409 | `TRANSITION_NOT_ALLOWED` | The transition is not in the table in [design.md](design.md#allowed-transitions). |
 | 409 | `LOAD_REQUIRED` | The transition follows from a washer or sterilizer load and cannot be requested directly. |
+| 409 | `OTHER_ENDPOINT_REQUIRED` | Inspecting and issuing a set have their own endpoints. |
+| 409 | `INSPECTION_REQUIRED` | The set has not passed inspection in this round. |
+| 409 | `ALREADY_INSPECTED` | The set already passed inspection. |
+| 409 | `SET_NOT_STERILE` | The set has not passed sterilization in this round. |
+| 409 | `INDICATOR_FAILED` | The biological indicator of the set's load failed. |
 | 409 | `MACHINE_ID_TAKEN` | The machine id is already registered. |
 | 409 | `SET_NOT_READY` | The set is not in the state that this load needs. |
 | 409 | `SET_ALREADY_IN_LOAD` | The set is already in a load. |
@@ -78,6 +83,8 @@ their code.
 | `GET /api/sets/{barcode}` | any | 200 with the set |
 | `GET /api/sets/{barcode}/history` | any | 200 with the audit events, oldest first |
 | `POST /api/sets/{barcode}/state` | depends on the transition | 200 with the changed set |
+| `POST /api/sets/{barcode}/inspection` | any | 200 with the changed set |
+| `POST /api/sets/{barcode}/issue` | any | 200 with the case and the indicator result |
 
 ### Register a set
 
@@ -96,7 +103,17 @@ A set looks like this:
   "name": "Basic set",
   "state": "DECONTAMINATION",
   "version": 0,
-  "rounds": [{ "number": 1, "startedAt": "2026-01-01T08:00:00Z", "washerLoadId": null }]
+  "rounds": [
+    {
+      "number": 1,
+      "startedAt": "2026-01-01T08:00:00Z",
+      "washerLoadId": null,
+      "inspectionResult": null,
+      "sterilizerLoadId": null,
+      "caseReference": null,
+      "usedAt": null
+    }
+  ]
 }
 ```
 
@@ -108,6 +125,39 @@ A set looks like this:
 
 `version` is the version the client last saw. `reason` is needed for some
 transitions, at most 500 characters.
+
+This endpoint is for returning a set to DECONTAMINATION from STORAGE, IN_USE or
+QUARANTINE. All other changes follow from a load, an inspection or issuing.
+
+### Record an inspection
+
+```json
+{ "result": "FAIL", "version": 2, "reason": "Stain on the forceps" }
+```
+
+The set must be in INSPECTION. PASS allows it into a sterilizer load. FAIL needs a
+reason and sends it to DECONTAMINATION. A PASS can be corrected to FAIL while the
+set is not in a sterilizer load.
+
+### Issue a set to a case
+
+```json
+{ "caseReference": "CASE-0001", "version": 4 }
+```
+
+The set must be in STORAGE. The reference is always `CASE-` and four digits and
+must be fictional. The set moves to IN_USE:
+
+```json
+{
+  "barcode": "SET-001",
+  "caseReference": "CASE-0001",
+  "indicatorResult": "PENDING",
+  "warning": "The biological indicator result is still pending. This load can still be recalled."
+}
+```
+
+`warning` is null when the indicator has passed.
 
 ### History
 
@@ -133,14 +183,15 @@ both.
 | Request | Role | Answer |
 |---|---|---|
 | `POST /api/machines/washers` | SUPERVISOR | 201 with the id and the API key |
+| `POST /api/machines/sterilizers` | SUPERVISOR | 201 with the id and type. A sterilizer has no API key. |
 | `GET /api/machines` | any | 200 with the id and type of all machines |
 
 ```json
 { "id": "WD-SIM-01" }
 ```
 
-The id is the `machineId` the washer writes in its records: 1 to 31 letters,
-digits or hyphens. The answer is the only time the key can be read:
+An id has 1 to 31 letters, digits or hyphens. For a washer it is the `machineId` in
+its records, and the answer is the only time its key can be read:
 
 ```json
 { "id": "WD-SIM-01", "apiKey": "..." }
@@ -174,6 +225,23 @@ OPEN. A load looks like this:
 
 `status` is OPEN, STARTED, PASSED, FAILED or ABORTED. `state` is where the set is
 now, which can be further than this load.
+
+## Sterilizer loads
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /api/sterilizer-loads` | `{"machineId": "ST-01"}` | 201 with an open load |
+| `GET /api/sterilizer-loads` | | 200 with all loads, newest first, without sets |
+| `GET /api/sterilizer-loads/{id}` | | 200 with the load |
+| `POST /api/sterilizer-loads/{id}/sets` | `{"barcode": "SET-001"}` | 200 with the load. Only sets in INSPECTION with a PASS. |
+| `DELETE /api/sterilizer-loads/{id}/sets/{barcode}` | | 200 with the load |
+| `POST /api/sterilizer-loads/{id}/start` | `{"version": 2}` | 200 with the load. Moves the sets to STERILIZATION. |
+| `POST /api/sterilizer-loads/{id}/cycle-result` | `{"result": "PASS"}` | 200 with the load. PASS moves the sets to STORAGE, FAIL to DECONTAMINATION. |
+
+Any role can use them. A load looks like a washer load with one more field,
+`indicatorResult`. It is null until the cycle passes and then PENDING. `status` is
+OPEN, STARTED, PASSED or FAILED. There is no abort: a cycle that did not finish is
+recorded as FAIL.
 
 ## Cycle records
 

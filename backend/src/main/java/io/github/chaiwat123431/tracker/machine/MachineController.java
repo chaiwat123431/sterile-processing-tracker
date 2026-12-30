@@ -33,6 +33,14 @@ class MachineController {
 		return new RegisteredWasherResponse(request.id(), service.registerWasher(request.id(), user));
 	}
 
+	@PostMapping("/sterilizers")
+	@ResponseStatus(HttpStatus.CREATED)
+	MachineResponse registerSterilizer(@Valid @RequestBody RegisterRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		service.registerSterilizer(request.id(), user);
+		return new MachineResponse(request.id(), MachineType.STERILIZER);
+	}
+
 	@GetMapping
 	List<MachineResponse> list() {
 		return service.list().stream().map(machine -> new MachineResponse(machine.getId(), machine.getType())).toList();

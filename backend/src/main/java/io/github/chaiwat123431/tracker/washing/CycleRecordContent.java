@@ -7,6 +7,7 @@ import java.util.Set;
 import org.springframework.http.HttpStatus;
 
 import io.github.chaiwat123431.tracker.error.ApiException;
+import io.github.chaiwat123431.tracker.machine.CycleResult;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 

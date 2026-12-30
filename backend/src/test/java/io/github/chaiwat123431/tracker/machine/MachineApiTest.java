@@ -77,6 +77,15 @@ class MachineApiTest {
 	}
 
 	@Test
+	void aSterilizerGetsNoApiKey() throws Exception {
+		api.post("/api/machines/sterilizers", technician, "{\"id\": \"ST-NEW\"}").andExpect(status().isForbidden());
+		api.post("/api/machines/sterilizers", supervisor, "{\"id\": \"ST-NEW\"}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.type").value("STERILIZER"))
+			.andExpect(jsonPath("$.apiKey").doesNotExist());
+	}
+
+	@Test
 	void registeringAnIdTwiceKeepsTheFirstKey() throws Exception {
 		Washer washer = api.washer();
 

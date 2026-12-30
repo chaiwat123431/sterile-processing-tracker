@@ -28,7 +28,6 @@ import io.github.chaiwat123431.tracker.user.Role;
 class SetTransitionsTest {
 
 	private static final Map<SetState, Set<SetState>> ALLOWED = Map.of(
-			INSPECTION, Set.of(DECONTAMINATION),
 			STORAGE, Set.of(DECONTAMINATION),
 			IN_USE, Set.of(DECONTAMINATION),
 			QUARANTINE, Set.of(DECONTAMINATION));
@@ -38,7 +37,11 @@ class SetTransitionsTest {
 			WASHING, Set.of(INSPECTION, DECONTAMINATION),
 			INSPECTION, Set.of(STERILIZATION),
 			STERILIZATION, Set.of(STORAGE, DECONTAMINATION),
-			STORAGE, Set.of(IN_USE, QUARANTINE));
+			STORAGE, Set.of(QUARANTINE));
+
+	private static final Map<SetState, Set<SetState>> HAS_OWN_ENDPOINT = Map.of(
+			INSPECTION, Set.of(DECONTAMINATION),
+			STORAGE, Set.of(IN_USE));
 
 	static Stream<Arguments> everyPair() {
 		return Arrays.stream(SetState.values())
@@ -57,10 +60,39 @@ class SetTransitionsTest {
 			assertThat(set.getState()).isEqualTo(to);
 		}
 		else {
-			boolean needsLoad = NEEDS_LOAD.getOrDefault(from, Set.of()).contains(to);
-			assertThat(refusal.getCode()).isEqualTo(needsLoad ? "LOAD_REQUIRED" : "TRANSITION_NOT_ALLOWED");
+			assertThat(refusal.getCode()).isEqualTo(expectedRefusal(from, to));
 			assertThat(set.getState()).isEqualTo(from);
 		}
+	}
+
+	private static String expectedRefusal(SetState from, SetState to) {
+		if (NEEDS_LOAD.getOrDefault(from, Set.of()).contains(to)) {
+			return "LOAD_REQUIRED";
+		}
+		return HAS_OWN_ENDPOINT.getOrDefault(from, Set.of()).contains(to) ? "OTHER_ENDPOINT_REQUIRED"
+				: "TRANSITION_NOT_ALLOWED";
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void onlyASetInInspectionCanFailInspection(SetState from) {
+		InstrumentSet set = setIn(from);
+
+		ApiException refusal = catchThrowableOfType(ApiException.class, set::failInspection);
+
+		assertThat(refusal == null).isEqualTo(from == INSPECTION);
+		assertThat(set.getState()).isEqualTo(from == INSPECTION ? DECONTAMINATION : from);
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void onlyASetInStorageCanBeIssued(SetState from) {
+		InstrumentSet set = setIn(from);
+
+		ApiException refusal = catchThrowableOfType(ApiException.class, set::issue);
+
+		assertThat(refusal == null).isEqualTo(from == STORAGE);
+		assertThat(set.getState()).isEqualTo(from == STORAGE ? IN_USE : from);
 	}
 
 	@ParameterizedTest
@@ -83,7 +115,7 @@ class SetTransitionsTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(names = { "INSPECTION", "STORAGE", "QUARANTINE" })
+	@EnumSource(names = { "STORAGE", "QUARANTINE" })
 	void aReasonIsRequired(SetState from) {
 		assertThat(tryChange(setIn(from), DECONTAMINATION, Role.SUPERVISOR, " ").getCode())
 			.isEqualTo("REASON_REQUIRED");

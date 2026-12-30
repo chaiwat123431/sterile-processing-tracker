@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import org.springframework.http.HttpStatus;
 
 import io.github.chaiwat123431.tracker.error.ApiException;
+import io.github.chaiwat123431.tracker.machine.CycleResult;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;

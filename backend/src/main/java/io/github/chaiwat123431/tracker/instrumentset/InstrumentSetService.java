@@ -2,6 +2,7 @@ package io.github.chaiwat123431.tracker.instrumentset;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -10,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import io.github.chaiwat123431.tracker.audit.Actor;
 import io.github.chaiwat123431.tracker.audit.AuditAction;
@@ -55,10 +57,7 @@ public class InstrumentSetService {
 	@Transactional
 	SetDetails changeState(String barcode, SetState to, long expectedVersion, String reason, LoggedInUser user) {
 		InstrumentSet set = find(barcode);
-		if (set.getVersion() != expectedVersion) {
-			throw new ApiException(HttpStatus.CONFLICT, "STALE_VERSION",
-					"Someone else changed this. Reload and try again.");
-		}
+		requireVersion(set, expectedVersion);
 		apply(set, () -> set.changeState(to, user.getRole(), reason), Actor.user(user), reason);
 		return details(set);
 	}
@@ -78,46 +77,91 @@ public class InstrumentSetService {
 		return auditLog.history(ENTITY_TYPE, find(barcode).getId().toString());
 	}
 
-	@Transactional(propagation = Propagation.MANDATORY)
-	public void addToWasherLoad(String barcode, Long loadId, Actor actor) {
+	@Transactional
+	SetDetails inspect(String barcode, InspectionResult result, long expectedVersion, String reason,
+			LoggedInUser user) {
 		InstrumentSet set = find(barcode);
-		if (set.getState() != SetState.DECONTAMINATION) {
-			throw new ApiException(HttpStatus.CONFLICT, "SET_NOT_READY",
-					"Only a set in DECONTAMINATION can go into a washer load. This one is in " + set.getState() + ".");
-		}
+		requireVersion(set, expectedVersion);
+		requireState(set, SetState.INSPECTION);
 		ReprocessingRound round = currentRound(set);
-		if (round.getWasherLoadId() != null) {
-			throw new ApiException(HttpStatus.CONFLICT, "SET_ALREADY_IN_LOAD",
-					"This set is already in washer load " + round.getWasherLoadId() + ".");
+		if (result == InspectionResult.PASS && round.getInspectionResult() == InspectionResult.PASS) {
+			throw new ApiException(HttpStatus.CONFLICT, "ALREADY_INSPECTED", "This set already passed inspection.");
 		}
-		round.setWasherLoadId(loadId);
-		audit(set, actor, AuditAction.SET_ADDED_TO_LOAD, Map.of("round", round.getRoundNumber()),
-				Map.of("round", round.getRoundNumber(), "washerLoad", loadId), null);
+		if (result == InspectionResult.FAIL) {
+			if (!StringUtils.hasText(reason)) {
+				throw new ApiException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED", "A failed inspection needs a reason.");
+			}
+			// A PASS can still be corrected, but the load must not lose a set unnoticed.
+			requireNotInLoad(round, LoadType.STERILIZER);
+		}
+
+		round.setInspectionResult(result);
+		audit(set, Actor.user(user), AuditAction.SET_INSPECTED, Map.of("round", round.getRoundNumber()),
+				Map.of("round", round.getRoundNumber(), "inspection", result), reason);
+		if (result == InspectionResult.FAIL) {
+			apply(set, set::failInspection, Actor.user(user), reason);
+		}
+		return details(set);
 	}
 
+	/** The indicator result is only passed on to the audit event. The caller has checked it. */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void removeFromWasherLoad(String barcode, Long loadId, Actor actor) {
+	public void issue(String barcode, String caseReference, long expectedVersion, String indicatorResult,
+			Actor actor) {
 		InstrumentSet set = find(barcode);
+		requireVersion(set, expectedVersion);
 		ReprocessingRound round = currentRound(set);
-		if (!loadId.equals(round.getWasherLoadId())) {
-			throw new ApiException(HttpStatus.NOT_FOUND, "SET_NOT_IN_LOAD", "This set is not in the load.");
-		}
-		round.setWasherLoadId(null);
-		audit(set, actor, AuditAction.SET_REMOVED_FROM_LOAD,
-				Map.of("round", round.getRoundNumber(), "washerLoad", loadId), Map.of("round", round.getRoundNumber()),
+		apply(set, set::issue, actor, null);
+		round.use(caseReference);
+		audit(set, actor, AuditAction.SET_ISSUED, Map.of("round", round.getRoundNumber()),
+				Map.of("round", round.getRoundNumber(), "caseReference", caseReference, "sterilizerLoad",
+						round.getLoadId(LoadType.STERILIZER), "indicator", indicatorResult),
 				null);
 	}
 
+	@Transactional(readOnly = true)
+	public Optional<Long> currentSterilizerLoad(String barcode) {
+		return Optional.ofNullable(currentRound(find(barcode)).getLoadId(LoadType.STERILIZER));
+	}
+
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void moveWasherLoad(Long loadId, SetState to, Actor actor, String reason) {
-		for (InstrumentSet set : inWasherLoad(loadId)) {
+	public void addToLoad(LoadType type, Long loadId, String barcode, Actor actor) {
+		InstrumentSet set = find(barcode);
+		requireState(set, type.getRequiredState());
+		ReprocessingRound round = currentRound(set);
+		requireNotInLoad(round, type);
+		if (type == LoadType.STERILIZER && round.getInspectionResult() != InspectionResult.PASS) {
+			throw new ApiException(HttpStatus.CONFLICT, "INSPECTION_REQUIRED",
+					"This set has not passed inspection in this round.");
+		}
+		round.setLoadId(type, loadId);
+		audit(set, actor, AuditAction.SET_ADDED_TO_LOAD, Map.of("round", round.getRoundNumber()),
+				Map.of("round", round.getRoundNumber(), type.getAuditName(), loadId), null);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void removeFromLoad(LoadType type, Long loadId, String barcode, Actor actor) {
+		InstrumentSet set = find(barcode);
+		ReprocessingRound round = currentRound(set);
+		if (!loadId.equals(round.getLoadId(type))) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "SET_NOT_IN_LOAD", "This set is not in the load.");
+		}
+		round.setLoadId(type, null);
+		audit(set, actor, AuditAction.SET_REMOVED_FROM_LOAD,
+				Map.of("round", round.getRoundNumber(), type.getAuditName(), loadId),
+				Map.of("round", round.getRoundNumber()), null);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void moveLoad(LoadType type, Long loadId, SetState to, Actor actor, String reason) {
+		for (InstrumentSet set : inLoad(type, loadId)) {
 			apply(set, () -> set.changeStateByLoad(to), actor, reason);
 		}
 	}
 
 	@Transactional(readOnly = true)
-	public List<SetSummary> washerLoadContent(Long loadId) {
-		return inWasherLoad(loadId).stream()
+	public List<SetSummary> loadContent(LoadType type, Long loadId) {
+		return inLoad(type, loadId).stream()
 			.map(set -> new SetSummary(set.getBarcode(), set.getName(), set.getState()))
 			.toList();
 	}
@@ -153,12 +197,31 @@ public class InstrumentSetService {
 		return rounds.findFirstBySetIdOrderByRoundNumberDesc(set.getId());
 	}
 
-	private List<InstrumentSet> inWasherLoad(Long loadId) {
-		List<Long> setIds = rounds.findByWasherLoadIdOrderById(loadId)
-			.stream()
-			.map(ReprocessingRound::getSetId)
-			.toList();
-		return sets.findAllById(setIds);
+	private List<InstrumentSet> inLoad(LoadType type, Long loadId) {
+		List<ReprocessingRound> loadRounds = type == LoadType.WASHER ? rounds.findByWasherLoadIdOrderById(loadId)
+				: rounds.findBySterilizerLoadIdOrderById(loadId);
+		return sets.findAllById(loadRounds.stream().map(ReprocessingRound::getSetId).toList());
+	}
+
+	private static void requireVersion(InstrumentSet set, long expectedVersion) {
+		if (set.getVersion() != expectedVersion) {
+			throw new ApiException(HttpStatus.CONFLICT, "STALE_VERSION",
+					"Someone else changed this. Reload and try again.");
+		}
+	}
+
+	private static void requireState(InstrumentSet set, SetState state) {
+		if (set.getState() != state) {
+			throw new ApiException(HttpStatus.CONFLICT, "SET_NOT_READY",
+					"The set must be in " + state + ", but it is in " + set.getState() + ".");
+		}
+	}
+
+	private static void requireNotInLoad(ReprocessingRound round, LoadType type) {
+		if (round.getLoadId(type) != null) {
+			throw new ApiException(HttpStatus.CONFLICT, "SET_ALREADY_IN_LOAD",
+					"This set is in load " + round.getLoadId(type) + ".");
+		}
 	}
 
 	private SetDetails details(InstrumentSet set) {

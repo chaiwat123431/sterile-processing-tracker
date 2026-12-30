@@ -63,6 +63,13 @@ class InstrumentSetController {
 			.of(service.changeState(barcode, request.state(), request.version(), request.reason(), user));
 	}
 
+	@PostMapping("/{barcode}/inspection")
+	DetailResponse inspect(@PathVariable String barcode, @Valid @RequestBody InspectionRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		return DetailResponse
+			.of(service.inspect(barcode, request.result(), request.version(), request.reason(), user));
+	}
+
 	record RegisterRequest(
 			@NotNull @Pattern(regexp = "[A-Z0-9-]{1,40}",
 					message = "must be 1 to 40 capital letters, digits or hyphens") String barcode,
@@ -70,6 +77,10 @@ class InstrumentSetController {
 	}
 
 	record ChangeStateRequest(@NotNull SetState state, @NotNull Long version, @Size(max = 500) String reason) {
+	}
+
+	record InspectionRequest(@NotNull InspectionResult result, @NotNull Long version,
+			@Size(max = 500) String reason) {
 	}
 
 	record SetResponse(String barcode, String name, SetState state, long version) {
@@ -86,14 +97,22 @@ class InstrumentSetController {
 			InstrumentSet set = details.set();
 			List<RoundResponse> rounds = details.rounds()
 				.stream()
-				.map(round -> new RoundResponse(round.getRoundNumber(), round.getStartedAt(), round.getWasherLoadId()))
+				.map(RoundResponse::of)
 				.toList();
 			return new DetailResponse(set.getBarcode(), set.getName(), set.getState(), set.getVersion(), rounds);
 		}
 
 	}
 
-	record RoundResponse(int number, Instant startedAt, Long washerLoadId) {
+	record RoundResponse(int number, Instant startedAt, Long washerLoadId, InspectionResult inspectionResult,
+			Long sterilizerLoadId, String caseReference, Instant usedAt) {
+
+		static RoundResponse of(ReprocessingRound round) {
+			return new RoundResponse(round.getRoundNumber(), round.getStartedAt(), round.getLoadId(LoadType.WASHER),
+					round.getInspectionResult(), round.getLoadId(LoadType.STERILIZER), round.getCaseReference(),
+					round.getUsedAt());
+		}
+
 	}
 
 	record HistoryResponse(Instant occurredAt, String user, String machine, AuditAction action,
