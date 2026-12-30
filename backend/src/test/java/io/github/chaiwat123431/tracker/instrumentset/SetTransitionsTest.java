@@ -63,6 +63,18 @@ class SetTransitionsTest {
 		}
 	}
 
+	@ParameterizedTest
+	@MethodSource("everyPair")
+	void aLoadMovesSetsOnlyAlongItsOwnTransitions(SetState from, SetState to) {
+		InstrumentSet set = setIn(from);
+
+		ApiException refusal = catchThrowableOfType(ApiException.class, () -> set.changeStateByLoad(to));
+
+		boolean allowed = NEEDS_LOAD.getOrDefault(from, Set.of()).contains(to);
+		assertThat(refusal == null).isEqualTo(allowed);
+		assertThat(set.getState()).isEqualTo(allowed ? to : from);
+	}
+
 	@Test
 	void aTechnicianCannotReleaseQuarantine() {
 		ApiException refusal = tryChange(setIn(QUARANTINE), DECONTAMINATION, Role.TECHNICIAN, "a reason");

@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Version;
 
 @Entity
 class ReprocessingRound {
@@ -20,6 +21,11 @@ class ReprocessingRound {
 
 	private Instant startedAt;
 
+	private Long washerLoadId;
+
+	@Version
+	private long version;
+
 	protected ReprocessingRound() {
 	}
 
@@ -29,12 +35,24 @@ class ReprocessingRound {
 		this.startedAt = Instant.now();
 	}
 
+	Long getSetId() {
+		return setId;
+	}
+
 	int getRoundNumber() {
 		return roundNumber;
 	}
 
 	Instant getStartedAt() {
 		return startedAt;
+	}
+
+	Long getWasherLoadId() {
+		return washerLoadId;
+	}
+
+	void setWasherLoadId(Long washerLoadId) {
+		this.washerLoadId = washerLoadId;
 	}
 
 }

@@ -1,0 +1,115 @@
+package io.github.chaiwat123431.tracker.washing;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.github.chaiwat123431.tracker.instrumentset.SetSummary;
+import io.github.chaiwat123431.tracker.user.LoggedInUser;
+import io.github.chaiwat123431.tracker.washing.WasherLoadService.LoadDetails;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+@RestController
+@RequestMapping("/api/washer-loads")
+class WasherLoadController {
+
+	private final WasherLoadService service;
+
+	WasherLoadController(WasherLoadService service) {
+		this.service = service;
+	}
+
+	@PostMapping
+	ResponseEntity<DetailResponse> create(@Valid @RequestBody CreateRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		Long id = service.create(request.machineId(), user);
+		return ResponseEntity.created(URI.create("/api/washer-loads/" + id)).body(details(id));
+	}
+
+	@GetMapping
+	List<LoadResponse> list() {
+		return service.list().stream().map(LoadResponse::of).toList();
+	}
+
+	// The changes below read the load again afterwards, because its version is
+	// only raised when their transaction commits.
+
+	@GetMapping("/{id}")
+	DetailResponse details(@PathVariable Long id) {
+		return DetailResponse.of(service.details(id));
+	}
+
+	@PostMapping("/{id}/sets")
+	DetailResponse addSet(@PathVariable Long id, @Valid @RequestBody AddSetRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		service.addSet(id, request.barcode(), user);
+		return details(id);
+	}
+
+	@DeleteMapping("/{id}/sets/{barcode}")
+	DetailResponse removeSet(@PathVariable Long id, @PathVariable String barcode,
+			@AuthenticationPrincipal LoggedInUser user) {
+		service.removeSet(id, barcode, user);
+		return details(id);
+	}
+
+	@PostMapping("/{id}/start")
+	DetailResponse start(@PathVariable Long id, @Valid @RequestBody StartRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		service.start(id, request.version(), user);
+		return details(id);
+	}
+
+	@PostMapping("/{id}/abort")
+	DetailResponse abort(@PathVariable Long id, @Valid @RequestBody AbortRequest request,
+			@AuthenticationPrincipal LoggedInUser user) {
+		service.abort(id, request.reason(), user);
+		return details(id);
+	}
+
+	record CreateRequest(@NotBlank String machineId) {
+	}
+
+	record AddSetRequest(@NotBlank String barcode) {
+	}
+
+	record StartRequest(@NotNull Long version) {
+	}
+
+	record AbortRequest(@NotBlank @Size(max = 500) String reason) {
+	}
+
+	record LoadResponse(Long id, String machineId, WasherLoadStatus status, Instant startedAt, long version) {
+
+		static LoadResponse of(WasherLoad load) {
+			return new LoadResponse(load.getId(), load.getMachineId(), load.getStatus(), load.getStartedAt(),
+					load.getVersion());
+		}
+
+	}
+
+	record DetailResponse(Long id, String machineId, WasherLoadStatus status, Instant startedAt, long version,
+			List<SetSummary> sets) {
+
+		static DetailResponse of(LoadDetails details) {
+			WasherLoad load = details.load();
+			return new DetailResponse(load.getId(), load.getMachineId(), load.getStatus(), load.getStartedAt(),
+					load.getVersion(), details.sets());
+		}
+
+	}
+
+}

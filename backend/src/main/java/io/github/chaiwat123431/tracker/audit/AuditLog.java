@@ -7,8 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.chaiwat123431.tracker.user.AppUser;
 import io.github.chaiwat123431.tracker.user.AppUserRepository;
-import io.github.chaiwat123431.tracker.user.LoggedInUser;
 
 @Service
 public class AuditLog {
@@ -27,15 +27,15 @@ public class AuditLog {
 	 * be saved apart from the change it describes.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void record(LoggedInUser user, AuditAction action, String entityType, Long entityId,
+	public void record(Actor actor, AuditAction action, String entityType, String entityId,
 			Map<String, Object> before, Map<String, Object> after, String reason) {
-		events.save(new AuditEvent(users.getReferenceById(user.getId()), action, entityType, entityId.toString(),
-				before, after, reason));
+		AppUser user = actor.userId() == null ? null : users.getReferenceById(actor.userId());
+		events.save(new AuditEvent(user, actor.machineId(), action, entityType, entityId, before, after, reason));
 	}
 
 	@Transactional(readOnly = true)
-	public List<AuditEvent> history(String entityType, Long entityId) {
-		return events.findByEntityTypeAndEntityIdOrderById(entityType, entityId.toString());
+	public List<AuditEvent> history(String entityType, String entityId) {
+		return events.findByEntityTypeAndEntityIdOrderById(entityType, entityId);
 	}
 
 }
