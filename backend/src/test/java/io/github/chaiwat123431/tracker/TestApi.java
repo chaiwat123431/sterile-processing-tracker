@@ -108,21 +108,30 @@ public class TestApi {
 
 	/** Washes a new set, so that it is in INSPECTION. */
 	public String washedSet(LoggedInUser user) throws Exception {
-		Washer washer = washer();
 		String barcode = set();
+		wash(barcode, user);
+		return barcode;
+	}
+
+	public String inspectedSet(LoggedInUser user) throws Exception {
+		String barcode = set();
+		washAndInspect(barcode, user);
+		return barcode;
+	}
+
+	public void washAndInspect(String barcode, LoggedInUser user) throws Exception {
+		wash(barcode, user);
+		inspect(barcode, user, "PASS", null).andExpect(status().isOk());
+	}
+
+	private void wash(String barcode, LoggedInUser user) throws Exception {
+		Washer washer = washer();
 		startedWasherLoad(washer, user, barcode);
 		long start = Instant.now().getEpochSecond();
 		sendRecord(washer.apiKey(), """
 				{"schemaVersion": 1, "cycleId": "%1$s-%2$d-1", "machineId": "%1$s", "programName": "Standard",
 				 "startEpochS": %2$d, "a0": 4000.00, "result": "PASS", "faultCode": null}"""
 			.formatted(washer.id(), start)).andExpect(status().isCreated());
-		return barcode;
-	}
-
-	public String inspectedSet(LoggedInUser user) throws Exception {
-		String barcode = washedSet(user);
-		inspect(barcode, user, "PASS", null).andExpect(status().isOk());
-		return barcode;
 	}
 
 	public ResultActions inspect(String barcode, LoggedInUser user, String result, String reason) throws Exception {
@@ -147,13 +156,28 @@ public class TestApi {
 				{"result": "%s"}""".formatted(result));
 	}
 
-	/** Sterilizes a new set and returns its barcode. Its indicator result is pending. */
-	public String storedSet(LoggedInUser user) throws Exception {
-		String barcode = inspectedSet(user);
-		String load = sterilizerLoad(sterilizer(), user, barcode);
+	/** Sterilizes these inspected sets with a cycle PASS and returns the path of the load. */
+	public String storedLoad(String machineId, LoggedInUser user, String... barcodes) throws Exception {
+		String load = sterilizerLoad(machineId, user, barcodes);
 		start(load, user).andExpect(status().isOk());
 		cycleResult(load, user, "PASS").andExpect(status().isOk());
-		return barcode;
+		return load;
+	}
+
+	public ResultActions indicator(String loadPath, LoggedInUser user, String result) throws Exception {
+		return post(loadPath + "/indicator-result", user, """
+				{"result": "%s"}""".formatted(result));
+	}
+
+	public ResultActions issue(String barcode, LoggedInUser user, String caseReference) throws Exception {
+		return post("/api/sets/" + barcode + "/issue", user, """
+				{"caseReference": "%s", "version": %d}""".formatted(caseReference, versionOf(barcode, user)));
+	}
+
+	public ResultActions returnSet(String barcode, LoggedInUser user) throws Exception {
+		return post("/api/sets/" + barcode + "/state", user, """
+				{"state": "DECONTAMINATION", "version": %d, "reason": "Returned"}"""
+			.formatted(versionOf(barcode, user)));
 	}
 
 	public int versionOf(String barcode, LoggedInUser user) throws Exception {

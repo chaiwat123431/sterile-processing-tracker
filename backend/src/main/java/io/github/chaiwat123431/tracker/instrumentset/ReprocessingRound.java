@@ -46,6 +46,10 @@ class ReprocessingRound {
 		this.startedAt = Instant.now();
 	}
 
+	Long getId() {
+		return id;
+	}
+
 	Long getSetId() {
 		return setId;
 	}

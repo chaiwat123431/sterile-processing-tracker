@@ -93,22 +93,22 @@ class SterilizerLoadController {
 	}
 
 	record LoadResponse(Long id, String machineId, SterilizerLoadStatus status, IndicatorResult indicatorResult,
-			Instant startedAt, long version) {
+			Instant startedAt, Instant recalledAt, long version) {
 
 		static LoadResponse of(SterilizerLoad load) {
 			return new LoadResponse(load.getId(), load.getMachineId(), load.getStatus(), load.getIndicatorResult(),
-					load.getStartedAt(), load.getVersion());
+					load.getStartedAt(), load.getRecalledAt(), load.getVersion());
 		}
 
 	}
 
 	record DetailResponse(Long id, String machineId, SterilizerLoadStatus status, IndicatorResult indicatorResult,
-			Instant startedAt, long version, List<SetSummary> sets) {
+			Instant startedAt, Instant recalledAt, long version, List<SetSummary> sets) {
 
 		static DetailResponse of(LoadDetails details) {
 			SterilizerLoad load = details.load();
 			return new DetailResponse(load.getId(), load.getMachineId(), load.getStatus(), load.getIndicatorResult(),
-					load.getStartedAt(), load.getVersion(), details.sets());
+					load.getStartedAt(), load.getRecalledAt(), load.getVersion(), details.sets());
 		}
 
 	}

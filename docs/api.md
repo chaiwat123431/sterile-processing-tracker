@@ -39,6 +39,7 @@ Programs should check `code`; `detail` is for people and may change.
 | 404 | `SET_NOT_FOUND` | No set has this barcode. |
 | 404 | `MACHINE_NOT_FOUND` | No machine of the needed type has this id. |
 | 404 | `LOAD_NOT_FOUND` | No load has this id. |
+| 404 | `NOT_RECALLED` | This load was not recalled, so there is no report. |
 | 404 | `SET_NOT_IN_LOAD` | The set is not in this load. |
 | 409 | `BARCODE_TAKEN` | The barcode is already registered. |
 | 409 | `TRANSITION_NOT_ALLOWED` | The transition is not in the table in [design.md](design.md#allowed-transitions). |
@@ -47,7 +48,10 @@ Programs should check `code`; `detail` is for people and may change.
 | 409 | `INSPECTION_REQUIRED` | The set has not passed inspection in this round. |
 | 409 | `ALREADY_INSPECTED` | The set already passed inspection. |
 | 409 | `SET_NOT_STERILE` | The set has not passed sterilization in this round. |
-| 409 | `INDICATOR_FAILED` | The biological indicator of the set's load failed. |
+| 409 | `LOAD_RECALLED` | The sterilizer load of this set was recalled. |
+| 409 | `CYCLE_NOT_PASSED` | Indicator results and recalls need a load with a passed cycle. |
+| 409 | `INDICATOR_CHANGE_NOT_ALLOWED` | Allowed are PENDING to PASS or FAIL, and PASS to FAIL. |
+| 409 | `ALREADY_RECALLED` | A load is recalled only once. |
 | 409 | `MACHINE_ID_TAKEN` | The machine id is already registered. |
 | 409 | `SET_NOT_READY` | The set is not in the state that this load needs. |
 | 409 | `SET_ALREADY_IN_LOAD` | The set is already in a load. |
@@ -238,10 +242,58 @@ now, which can be further than this load.
 | `POST /api/sterilizer-loads/{id}/start` | `{"version": 2}` | 200 with the load. Moves the sets to STERILIZATION. |
 | `POST /api/sterilizer-loads/{id}/cycle-result` | `{"result": "PASS"}` | 200 with the load. PASS moves the sets to STORAGE, FAIL to DECONTAMINATION. |
 
-Any role can use them. A load looks like a washer load with one more field,
-`indicatorResult`. It is null until the cycle passes and then PENDING. `status` is
-OPEN, STARTED, PASSED or FAILED. There is no abort: a cycle that did not finish is
+Any role can use them. A load looks like a washer load with two more fields.
+`indicatorResult` is null until the cycle passes and then PENDING. `recalledAt` is
+null unless the load was recalled. `status` is OPEN, STARTED, PASSED or FAILED. There is no abort: a cycle that did not finish is
 recorded as FAIL.
+
+## Indicator results and recalls
+
+| Request | Role | Body | Answer |
+|---|---|---|---|
+| `POST /api/sterilizer-loads/{id}/indicator-result` | SUPERVISOR | `{"result": "FAIL"}` | 200 with the load, without its sets. FAIL also recalls the load. |
+| `POST /api/sterilizer-loads/{id}/recall` | SUPERVISOR | `{"reason": "..."}` | 200 with the report |
+| `GET /api/sterilizer-loads/{id}/recall` | any | | 200 with the report |
+
+Both need a load with a passed cycle. A failed indicator after a recall is recorded
+without a second recall, and a passed one does not cancel a recall.
+
+The report:
+
+```json
+{
+  "loadId": 3,
+  "machineId": "ST-01",
+  "startedAt": "2026-01-01T10:00:00Z",
+  "indicatorResult": "FAIL",
+  "recalledAt": "2026-01-02T08:00:00Z",
+  "reason": "Biological indicator failed",
+  "counts": { "inUse": 1, "usedAndReturned": 0, "quarantined": 1, "returnedUnused": 0 },
+  "sets": [
+    {
+      "barcode": "SET-001",
+      "name": "Basic set",
+      "category": "IN_USE",
+      "affectedRound": 1,
+      "atRecall": { "state": "IN_USE", "round": 1 },
+      "now": { "state": "IN_USE", "round": 1 },
+      "caseReference": "CASE-0001",
+      "usedAt": "2026-01-01T14:00:00Z"
+    }
+  ],
+  "loadsToReview": []
+}
+```
+
+- `sets` is ordered by urgency: IN_USE, USED_AND_RETURNED, QUARANTINED,
+  RETURNED_UNUSED. The meaning of each is in
+  [design.md](design.md#dr-003-a-recall-starts-from-the-round-not-from-the-set).
+- `affectedRound` is the round that used the recalled load. `caseReference` and
+  `usedAt` belong to that round.
+- `atRecall` never changes. `now`, `category` and `counts` are current.
+- `loadsToReview` lists other loads of the same sterilizer without a passed
+  indicator, up to the nearest passed ones before and after. They are not recalled;
+  a supervisor decides. The fields are those of the load list.
 
 ## Cycle records
 

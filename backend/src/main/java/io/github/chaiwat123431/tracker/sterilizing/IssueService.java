@@ -25,15 +25,17 @@ class IssueService {
 	/** Returns the indicator result at this moment, so the caller can warn about it. */
 	@Transactional
 	IndicatorResult issue(String barcode, String caseReference, long expectedVersion, LoggedInUser user) {
-		IndicatorResult indicator = sets.currentSterilizerLoad(barcode)
+		SterilizerLoad load = sets.currentSterilizerLoad(barcode)
 			.flatMap(loads::findById)
-			.map(SterilizerLoad::getIndicatorResult)
+			.filter(candidate -> candidate.getIndicatorResult() != null)
 			.orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "SET_NOT_STERILE",
 					"This set has not passed sterilization in this round."));
-		if (indicator == IndicatorResult.FAIL) {
-			throw new ApiException(HttpStatus.CONFLICT, "INDICATOR_FAILED",
-					"The biological indicator of this set's load failed.");
+		if (load.isRecalled()) {
+			throw new ApiException(HttpStatus.CONFLICT, "LOAD_RECALLED", "The load of this set was recalled.");
 		}
+		// A recall may start right now. It locks the set, so this change then fails on
+		// the version of the set.
+		IndicatorResult indicator = load.getIndicatorResult();
 		sets.issue(barcode, caseReference, expectedVersion, indicator.name(), Actor.user(user));
 		return indicator;
 	}
