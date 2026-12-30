@@ -47,9 +47,9 @@ transaction, not from a user moving the set.
 | 7 | INSPECTION | DECONTAMINATION | Inspection FAIL is recorded, with a reason. | TECHNICIAN |
 | 8 | STERILIZATION | STORAGE | The load's cycle result is PASS. The indicator may still be PENDING. | TECHNICIAN |
 | 9 | STERILIZATION | DECONTAMINATION | The load's cycle result is FAIL. | TECHNICIAN |
-| 10 | STORAGE | IN_USE | A fictional case reference is given. The load's indicator is not FAIL. | TECHNICIAN |
+| 10 | STORAGE | IN_USE | A fictional case reference is given. The load used in this round has not been recalled. | TECHNICIAN |
 | 11 | STORAGE | DECONTAMINATION | The set is returned unused, with a reason. | TECHNICIAN |
-| 12 | STORAGE | QUARANTINE | The indicator of the load used in the set's current round is recorded as FAIL. | System (SUPERVISOR records the result) |
+| 12 | STORAGE | QUARANTINE | The load used in the set's current round is recalled, after a failed indicator or by hand (DR-014). | System (SUPERVISOR starts the recall) |
 | 13 | IN_USE | DECONTAMINATION | The set comes back after use. | TECHNICIAN |
 | 14 | QUARANTINE | DECONTAMINATION | The set is released, with a reason. | SUPERVISOR |
 
@@ -111,6 +111,8 @@ erDiagram
         string status "OPEN, STARTED, PASSED, FAILED"
         string indicator_result "PENDING, PASS, FAIL"
         timestamp started_at "nullable"
+        timestamp recalled_at "nullable"
+        string recall_reason "nullable"
         bigint version "optimistic lock"
     }
     APP_USER {
@@ -118,6 +120,7 @@ erDiagram
         string username UK
         string password_hash
         string role "TECHNICIAN or SUPERVISOR"
+        boolean demo "login only in the demo profile"
     }
     AUDIT_EVENT {
         bigint id PK
@@ -154,7 +157,7 @@ loads, and a recall would have to work out which of them counted.
 
 ### DR-003: A recall starts from the round, not from the set
 
-The recall selects the rounds that used the failed load. For each round:
+The recall selects the rounds that used the recalled load. For each round:
 
 | Situation | Action |
 |---|---|
@@ -263,6 +266,54 @@ the code and tested directly.
 must change sets and write audit events in one transaction, which is simple in
 one database and hard across several.
 
+### DR-014: A supervisor can recall a load by hand
+
+Some problems are not found by the indicator, for example a cycle result that
+was typed in wrong. A supervisor can recall any load with a cycle PASS and must
+give a reason. The same recall logic runs as for a failed indicator (DR-003), so
+both give the same report. A load is recalled once, and a recall is final.
+
+**Rejected:** editing the cycle result to FAIL. It would hide that the sets had
+been released. Also rejected: recording a false indicator FAIL to force a
+recall, because the history would then contain a test result that never existed.
+
+### DR-015: Login with a server session
+
+Spring Security keeps the login in a server session. The browser only holds an
+HttpOnly session cookie. Browsers send cookies automatically, so CSRF protection
+is on for every change, including login and logout. Passwords are stored as
+BCrypt hashes. Every endpoint needs a login unless it is explicitly opened;
+only login and health are.
+
+**Rejected:** JWT. A token stays valid after logout until it expires, unless the
+server keeps a list of revoked tokens, which is a session again. It also has to
+be stored somewhere in the browser where scripts often can read it.
+
+### DR-016: One origin in production
+
+The backend serves the built frontend, so the browser talks to one origin and no
+CORS rules are needed.
+
+**Rejected:** hosting the frontend separately. It needs CORS and cookies that
+work across sites, which is more to configure and easier to get wrong.
+
+### DR-017: Demo users work only in the demo profile
+
+The `demo` profile creates one user per role, with a password taken from an
+environment variable. The rows stay in the database afterwards, so they are
+marked as demo and their login is refused when the profile is not active.
+
+**Rejected:** only creating them in the demo profile. Starting the same database
+without the profile would leave working demo accounts behind.
+
+### DR-018: Login is built before the set workflow
+
+Every change made by a person then has a real user in the audit log from the
+first event on.
+
+**Rejected:** building the workflow first with a placeholder user. The oldest
+part of the history would not say who did what.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -277,16 +328,16 @@ option that is safest for a set: when in doubt, it is reprocessed.
 | 5 | Missing: only "older record, newer load" is excluded, not a later record matching an old load. | Time window (DR-004). |
 | 6 | Conflict: unmatched records are stored, but some records are refused. | Refused means invalid as evidence and not stored. Unmatched means valid but without a load, and stored (DR-005, DR-006). |
 | 7 | Missing: may a set be used while its indicator is PENDING? The recall rules imply yes. | Allowed, with a visible warning. The audit event stores the indicator status at that moment. |
-| 8 | Missing: can a result be corrected? | Only an indicator, and only from PASS to FAIL (DR-010). |
+| 8 | Missing: can a result be corrected? | Only an indicator, and only from PASS to FAIL (DR-010). A wrong sterilizer cycle PASS is handled with a manual recall (DR-014). |
 | 9 | Missing: a stored set that is not used, for example with damaged packaging. | It goes to DECONTAMINATION with a reason. Without this, someone would have to invent a use. |
 | 10 | Missing: who records sterilizer cycle results and who registers sets. | Technicians record cycle results. Supervisors register sets. |
 | 11 | Missing: which machine an API key may speak for. | Only its own (DR-008). |
 
 ## Known limits
 
-- A wrong sterilizer cycle PASS cannot be corrected, and there is no manual
-  recall. The only recall trigger is a failed indicator.
 - Storage expiry dates and single instruments inside a set are not tracked.
 - Sterilizer results are typed in by a user, not sent by the machine.
-- The login method is not decided yet. It will be recorded here when roles are
-  built.
+- There is no screen or endpoint to manage users. Outside the demo profile they
+  are added in the database.
+- Failed logins are not limited or locked out.
+- Sessions are kept in memory, so a restart logs everyone out.
