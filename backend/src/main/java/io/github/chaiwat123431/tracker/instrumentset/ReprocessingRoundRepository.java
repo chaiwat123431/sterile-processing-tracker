@@ -1,0 +1,13 @@
+package io.github.chaiwat123431.tracker.instrumentset;
+
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+interface ReprocessingRoundRepository extends JpaRepository<ReprocessingRound, Long> {
+
+	List<ReprocessingRound> findBySetIdOrderByRoundNumber(Long setId);
+
+	int countBySetId(Long setId);
+
+}

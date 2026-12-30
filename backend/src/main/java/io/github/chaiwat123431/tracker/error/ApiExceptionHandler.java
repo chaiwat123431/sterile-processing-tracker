@@ -1,7 +1,11 @@
 package io.github.chaiwat123431.tracker.error;
 
+import java.util.Map;
+import java.util.TreeMap;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -12,6 +16,8 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -43,12 +49,33 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", "Your role does not allow this.");
 	}
 
+	@ExceptionHandler
+	ProblemDetail refused(ApiException e) {
+		return problem(e.getStatus(), e.getCode(), e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail changedBySomeoneElse(OptimisticLockingFailureException e) {
+		return problem(HttpStatus.CONFLICT, "STALE_VERSION", "Someone else changed this. Reload and try again.");
+	}
+
 	// Without AuthenticationServiceException here, a database failure during login
 	// would be reported as a wrong password.
 	@ExceptionHandler({ Exception.class, AuthenticationServiceException.class })
 	ProblemDetail unexpected(Exception e) {
 		log.error("Unexpected error", e);
 		return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Something went wrong on the server.");
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException e,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		Map<String, String> errors = new TreeMap<>();
+		for (FieldError error : e.getBindingResult().getFieldErrors()) {
+			errors.put(error.getField(), error.getDefaultMessage());
+		}
+		e.getBody().setProperty("errors", errors);
+		return handleExceptionInternal(e, e.getBody(), headers, status, request);
 	}
 
 	@Override

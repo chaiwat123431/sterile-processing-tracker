@@ -131,6 +131,7 @@ erDiagram
         string entity_id
         jsonb before_state "null on create"
         jsonb after_state
+        string reason "nullable"
         timestamp occurred_at
     }
 ```
@@ -242,7 +243,8 @@ would quietly cancel a recall.
 
 ### DR-011: Optimistic locking, and a recall retries
 
-Sets and loads have a version. If two users change the same row, the second one
+Sets and loads have a version. The client sends back the version it last saw, so
+a change based on an old screen is also refused. If two users change the same row, the second one
 gets 409 and reloads. A recall is different: if a set is issued at the same
 moment, the whole recall is run again on the new data and reports that set as
 used.
@@ -252,7 +254,9 @@ would block other users.
 
 ### DR-012: The database refuses changes to the audit log
 
-A trigger rejects UPDATE and DELETE on the audit table.
+A trigger rejects UPDATE, DELETE and TRUNCATE on the audit table. The code that
+writes an event refuses to run outside a transaction, so an event is always saved
+or rolled back together with its change.
 
 **Rejected:** relying only on the application having no update method. A bug or a
 manual query could still change history.
@@ -260,7 +264,8 @@ manual query could still change history.
 ### DR-013: One application, packages by feature
 
 All transition rules live in one class, so the table above can be compared with
-the code and tested directly.
+the code and tested directly. The set has no setter for its state: its only
+method for changing it checks the rules first.
 
 **Rejected:** separate services for washing, sterilization and recall. A recall
 must change sets and write audit events in one transaction, which is simple in
