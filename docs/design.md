@@ -1,0 +1,292 @@
+# Design
+
+This document explains how the tracker works and why. It is an educational
+project, not certified medical software. Values marked *assumption* are our own
+choice, not taken from a standard.
+
+Contents: [set states](#set-states), [transitions](#allowed-transitions),
+[data model](#data-model), [decision records](#decision-records),
+[gaps in the specification](#gaps-in-the-specification),
+[known limits](#known-limits).
+
+## Set states
+
+```mermaid
+stateDiagram-v2
+    [*] --> DECONTAMINATION: set registered
+    DECONTAMINATION --> WASHING: washer load started
+    WASHING --> INSPECTION: washer record PASS
+    WASHING --> DECONTAMINATION: washer record FAIL or load aborted
+    INSPECTION --> STERILIZATION: inspected and sterilizer load started
+    INSPECTION --> DECONTAMINATION: inspection failed
+    STERILIZATION --> STORAGE: sterilizer cycle PASS
+    STERILIZATION --> DECONTAMINATION: sterilizer cycle FAIL
+    STORAGE --> IN_USE: issued to a case
+    STORAGE --> DECONTAMINATION: returned unused
+    STORAGE --> QUARANTINE: load recalled
+    IN_USE --> DECONTAMINATION: returned after use
+    QUARANTINE --> DECONTAMINATION: released by supervisor
+```
+
+Every arrow into DECONTAMINATION starts a new reprocessing round (DR-002).
+
+## Allowed transitions
+
+Anything not in this table is refused. A supervisor can do everything a
+technician can. "System" means the change follows from another event in the same
+transaction, not from a user moving the set.
+
+| # | From | To | Condition | Role |
+|---|---|---|---|---|
+| 1 | (new) | DECONTAMINATION | Set is registered with a unique barcode. Opens round 1. | SUPERVISOR |
+| 2 | DECONTAMINATION | WASHING | The washer load holding the set is started. No other started load on that machine. | TECHNICIAN |
+| 3 | WASHING | INSPECTION | A matching cycle record has result PASS. | System (washer API key) |
+| 4 | WASHING | DECONTAMINATION | A matching cycle record has result FAIL. | System (washer API key) |
+| 5 | WASHING | DECONTAMINATION | The started washer load is aborted, with a reason. | TECHNICIAN |
+| 6 | INSPECTION | STERILIZATION | Inspection PASS is recorded for this round, and the sterilizer load holding the set is started. No other started load on that machine. | TECHNICIAN |
+| 7 | INSPECTION | DECONTAMINATION | Inspection FAIL is recorded, with a reason. | TECHNICIAN |
+| 8 | STERILIZATION | STORAGE | The load's cycle result is PASS. The indicator may still be PENDING. | TECHNICIAN |
+| 9 | STERILIZATION | DECONTAMINATION | The load's cycle result is FAIL. | TECHNICIAN |
+| 10 | STORAGE | IN_USE | A fictional case reference is given. The load's indicator is not FAIL. | TECHNICIAN |
+| 11 | STORAGE | DECONTAMINATION | The set is returned unused, with a reason. | TECHNICIAN |
+| 12 | STORAGE | QUARANTINE | The indicator of the load used in the set's current round is recorded as FAIL. | System (SUPERVISOR records the result) |
+| 13 | IN_USE | DECONTAMINATION | The set comes back after use. | TECHNICIAN |
+| 14 | QUARANTINE | DECONTAMINATION | The set is released, with a reason. | SUPERVISOR |
+
+## Data model
+
+```mermaid
+erDiagram
+    INSTRUMENT_SET ||--|{ REPROCESSING_ROUND : "goes through"
+    WASHER_LOAD |o--o{ REPROCESSING_ROUND : "washes"
+    STERILIZER_LOAD |o--o{ REPROCESSING_ROUND : "sterilizes"
+    MACHINE ||--o{ WASHER_LOAD : "runs"
+    MACHINE ||--o{ STERILIZER_LOAD : "runs"
+    MACHINE ||--o{ CYCLE_RECORD : "sends"
+    WASHER_LOAD |o--o| CYCLE_RECORD : "is proven by"
+    APP_USER |o--o{ AUDIT_EVENT : "causes"
+
+    INSTRUMENT_SET {
+        bigint id PK
+        string barcode UK
+        string name
+        string state
+        bigint version "optimistic lock"
+    }
+    REPROCESSING_ROUND {
+        bigint id PK
+        bigint set_id FK
+        int round_number "unique per set"
+        bigint washer_load_id FK "nullable"
+        bigint sterilizer_load_id FK "nullable"
+        string inspection_result "nullable"
+        string case_reference "nullable, fictional"
+        timestamp started_at
+        timestamp used_at "nullable"
+    }
+    MACHINE {
+        string id PK "machineId in the record"
+        string type "WASHER or STERILIZER"
+        string api_key_hash "washers only"
+    }
+    WASHER_LOAD {
+        bigint id PK
+        string machine_id FK
+        string status "OPEN, STARTED, PASSED, FAILED, ABORTED"
+        timestamp started_at "nullable"
+        bigint version "optimistic lock"
+    }
+    CYCLE_RECORD {
+        string cycle_id PK
+        string machine_id FK
+        bigint washer_load_id FK "null when unmatched"
+        timestamp cycle_started_at
+        string result
+        jsonb content "parsed record, not raw text"
+        timestamp received_at
+    }
+    STERILIZER_LOAD {
+        bigint id PK
+        string machine_id FK
+        string status "OPEN, STARTED, PASSED, FAILED"
+        string indicator_result "PENDING, PASS, FAIL"
+        timestamp started_at "nullable"
+        bigint version "optimistic lock"
+    }
+    APP_USER {
+        bigint id PK
+        string username UK
+        string password_hash
+        string role "TECHNICIAN or SUPERVISOR"
+    }
+    AUDIT_EVENT {
+        bigint id PK
+        bigint user_id FK "null for a machine"
+        string machine_id "null for a user"
+        string action
+        string entity_type
+        string entity_id
+        jsonb before_state "null on create"
+        jsonb after_state
+        timestamp occurred_at
+    }
+```
+
+## Decision records
+
+### DR-001: Store the current state and also an audit log
+
+The set row holds its current state. Every change also writes an audit event in
+the same transaction, so either both are saved or neither is.
+
+**Rejected:** event sourcing, where the state is rebuilt from events. It gives
+the same history but needs projections and replay, which this project does not
+need.
+
+### DR-002: Every entry into DECONTAMINATION starts a new round
+
+A failed wash, a failed inspection and a used set all begin a new round. A round
+therefore has at most one washer load, one sterilizer load and one use, and
+these can be plain columns on the round.
+
+**Rejected:** a new round only after use. A round could then contain several
+loads, and a recall would have to work out which of them counted.
+
+### DR-003: A recall starts from the round, not from the set
+
+The recall selects the rounds that used the failed load. For each round:
+
+| Situation | Action |
+|---|---|
+| It is the set's current round and the set is in STORAGE | Move to QUARANTINE |
+| The round has a case reference (set is IN_USE or was used earlier) | Report with the case reference, do not move |
+| The round ended without use | Report, do not move |
+
+A set that was used and has since been sterilized in a good load stays where it
+is, but its earlier use is still reported.
+
+**Rejected:** looking up the last sterilizer load of each set. It misses sets
+that have already started another round, and those are the ones that were used.
+
+### DR-004: A cycle record matches only inside a time window
+
+A record matches the machine's started load when all of these are true:
+
+- the cycle started at or after the load was started, compared in whole seconds
+- the cycle started at most 15 minutes after that (*assumption*)
+- the cycle start is not later than the time the server received the record
+
+The lower limit stops an old record from matching a new load. The upper limit
+stops the reverse: if a record is lost, a later cycle must not prove that the
+old load was washed. This needs the washer and server clocks to be synchronized.
+If they are not, the record stays unmatched and no set moves forward.
+
+**Rejected:** matching the next record that arrives from the machine. Records
+can be delayed or resent, so arrival order proves nothing.
+
+### DR-005: Unmatched records are kept but never matched later
+
+They are stored and shown to users. The match is tried once, on arrival. If the
+sets were really washed, the load is aborted and they are washed again.
+
+**Rejected:** letting a user link a record to a load by hand. It is convenient,
+but it replaces machine evidence with an opinion.
+
+### DR-006: Refused records are not stored
+
+A record gets 422 when its program is not on the allow-list, it has no start
+time, its `schemaVersion` is not 1, or it contradicts itself (PASS with a fault
+code). It is written to the application log only. The allow-list contains
+`Standard` (*assumption*); everything else, including `Demo`, is refused.
+
+**Rejected:** a block-list with only `Demo`. A new test program would then count
+as evidence until someone remembered to block it.
+
+### DR-007: `cycleId` is the primary key, content is compared as JSON
+
+A resend with equal content returns 200 and changes nothing. Different content
+returns 409. The content is compared as parsed JSON, so spacing and field order
+do not matter. The primary key also protects against two equal requests at the
+same moment.
+
+**Rejected:** comparing the raw text. A harmless formatting change would look
+like a conflict.
+
+### DR-008: An API key belongs to one washer
+
+The key is stored as a hash. A record whose `machineId` is not the key's machine
+gets 403.
+
+**Rejected:** one shared key. Any washer could then send evidence for another.
+
+### DR-009: Sets change state when a load starts, not when they are scanned
+
+Scanning puts a set in an OPEN load and it can be taken out again. Starting the
+load moves all its sets together. Because the load is a column on the round, a
+set cannot be in two loads at once.
+
+**Rejected:** changing state on each scan. A scanning mistake would need a
+backwards transition that does not exist in the real process.
+
+### DR-010: An indicator result can change only from PASS to FAIL
+
+It can be recorded only after a cycle PASS. A wrong PASS can be corrected to
+FAIL, which starts the recall. A FAIL is final.
+
+**Rejected:** making every result final. A mistyped PASS would then leave
+unsterile sets in storage. Also rejected: allowing FAIL to PASS, because it
+would quietly cancel a recall.
+
+### DR-011: Optimistic locking, and a recall retries
+
+Sets and loads have a version. If two users change the same row, the second one
+gets 409 and reloads. A recall is different: if a set is issued at the same
+moment, the whole recall is run again on the new data and reports that set as
+used.
+
+**Rejected:** pessimistic locks. Conflicts are rare here, and a forgotten lock
+would block other users.
+
+### DR-012: The database refuses changes to the audit log
+
+A trigger rejects UPDATE and DELETE on the audit table.
+
+**Rejected:** relying only on the application having no update method. A bug or a
+manual query could still change history.
+
+### DR-013: One application, packages by feature
+
+All transition rules live in one class, so the table above can be compared with
+the code and tested directly.
+
+**Rejected:** separate services for washing, sterilization and recall. A recall
+must change sets and write audit events in one transaction, which is simple in
+one database and hard across several.
+
+## Gaps in the specification
+
+Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
+option that is safest for a set: when in doubt, it is reprocessed.
+
+| # | Gap | Choice |
+|---|---|---|
+| 1 | Unclear: does a set sent back by a washer FAIL start a new round or continue the old one? | New round, for every entry into DECONTAMINATION (DR-002). |
+| 2 | Missing: what a sterilizer cycle FAIL does. | All sets go to DECONTAMINATION. No recall is needed, because no set has left the load. |
+| 3 | Missing: what a failed inspection does, and proof that inspection happened. | FAIL goes to DECONTAMINATION. A sterilizer load only accepts sets with a recorded PASS. |
+| 4 | Conflict: one started load per machine, but a lost record would block the machine forever. | A load can be aborted. Its sets go to DECONTAMINATION, never forward. |
+| 5 | Missing: only "older record, newer load" is excluded, not a later record matching an old load. | Time window (DR-004). |
+| 6 | Conflict: unmatched records are stored, but some records are refused. | Refused means invalid as evidence and not stored. Unmatched means valid but without a load, and stored (DR-005, DR-006). |
+| 7 | Missing: may a set be used while its indicator is PENDING? The recall rules imply yes. | Allowed, with a visible warning. The audit event stores the indicator status at that moment. |
+| 8 | Missing: can a result be corrected? | Only an indicator, and only from PASS to FAIL (DR-010). |
+| 9 | Missing: a stored set that is not used, for example with damaged packaging. | It goes to DECONTAMINATION with a reason. Without this, someone would have to invent a use. |
+| 10 | Missing: who records sterilizer cycle results and who registers sets. | Technicians record cycle results. Supervisors register sets. |
+| 11 | Missing: which machine an API key may speak for. | Only its own (DR-008). |
+
+## Known limits
+
+- A wrong sterilizer cycle PASS cannot be corrected, and there is no manual
+  recall. The only recall trigger is a failed indicator.
+- Storage expiry dates and single instruments inside a set are not tracked.
+- Sterilizer results are typed in by a user, not sent by the machine.
+- The login method is not decided yet. It will be recorded here when roles are
+  built.
