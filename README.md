@@ -7,7 +7,8 @@ This is an educational project, not certified medical software. It must never
 contain patient data.
 
 Work in progress. The planned behaviour is described in
-[docs/design.md](docs/design.md).
+[docs/design.md](docs/design.md), the endpoints so far in
+[docs/api.md](docs/api.md).
 
 ## Run locally
 
