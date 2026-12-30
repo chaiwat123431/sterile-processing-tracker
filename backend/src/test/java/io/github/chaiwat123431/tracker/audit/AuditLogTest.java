@@ -48,6 +48,24 @@ class AuditLogTest {
 	}
 
 	@Test
+	void anEventHasExactlyOneActor() {
+		LoggedInUser user = testUsers.create(Role.TECHNICIAN);
+		jdbc.update("INSERT INTO machine VALUES ('WD-ACTOR', 'WASHER', 'unused') ON CONFLICT DO NOTHING");
+
+		insertWithActor(user.getId(), null);
+		insertWithActor(null, "WD-ACTOR");
+		assertThatThrownBy(() -> insertWithActor(null, null)).hasMessageContaining("audit_event_one_actor");
+		assertThatThrownBy(() -> insertWithActor(user.getId(), "WD-ACTOR"))
+			.hasMessageContaining("audit_event_one_actor");
+	}
+
+	private void insertWithActor(Long userId, String machineId) {
+		jdbc.update("""
+				INSERT INTO audit_event (user_id, machine_id, action, entity_type, entity_id, after_state, occurred_at)
+				VALUES (?, ?, 'SET_REGISTERED', 'TEST', '1', '{}', now())""", userId, machineId);
+	}
+
+	@Test
 	void anEventCannotBeWrittenOutsideATransaction() {
 		LoggedInUser user = testUsers.create(Role.TECHNICIAN);
 
@@ -55,7 +73,7 @@ class AuditLogTest {
 	}
 
 	private void record(LoggedInUser user) {
-		auditLog.record(user, AuditAction.SET_REGISTERED, "TEST", 1L, null, Map.of("state", "DECONTAMINATION"), null);
+		auditLog.record(Actor.user(user), AuditAction.SET_REGISTERED, "TEST", "1", null, Map.of("state", "DECONTAMINATION"), null);
 	}
 
 }

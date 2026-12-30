@@ -86,22 +86,22 @@ class InstrumentSetController {
 			InstrumentSet set = details.set();
 			List<RoundResponse> rounds = details.rounds()
 				.stream()
-				.map(round -> new RoundResponse(round.getRoundNumber(), round.getStartedAt()))
+				.map(round -> new RoundResponse(round.getRoundNumber(), round.getStartedAt(), round.getWasherLoadId()))
 				.toList();
 			return new DetailResponse(set.getBarcode(), set.getName(), set.getState(), set.getVersion(), rounds);
 		}
 
 	}
 
-	record RoundResponse(int number, Instant startedAt) {
+	record RoundResponse(int number, Instant startedAt, Long washerLoadId) {
 	}
 
-	record HistoryResponse(Instant occurredAt, String user, AuditAction action, Map<String, Object> before,
-			Map<String, Object> after, String reason) {
+	record HistoryResponse(Instant occurredAt, String user, String machine, AuditAction action,
+			Map<String, Object> before, Map<String, Object> after, String reason) {
 
 		static HistoryResponse of(AuditEvent event) {
-			return new HistoryResponse(event.getOccurredAt(), event.getUsername(), event.getAction(),
-					event.getBeforeState(), event.getAfterState(), event.getReason());
+			return new HistoryResponse(event.getOccurredAt(), event.getUsername(), event.getMachineId(),
+					event.getAction(), event.getBeforeState(), event.getAfterState(), event.getReason());
 		}
 
 	}

@@ -65,6 +65,7 @@ erDiagram
     MACHINE ||--o{ CYCLE_RECORD : "sends"
     WASHER_LOAD |o--o| CYCLE_RECORD : "is proven by"
     APP_USER |o--o{ AUDIT_EVENT : "causes"
+    MACHINE |o--o{ AUDIT_EVENT : "causes"
 
     INSTRUMENT_SET {
         bigint id PK
@@ -83,6 +84,7 @@ erDiagram
         string case_reference "nullable, fictional"
         timestamp started_at
         timestamp used_at "nullable"
+        bigint version "optimistic lock"
     }
     MACHINE {
         string id PK "machineId in the record"
@@ -125,7 +127,7 @@ erDiagram
     AUDIT_EVENT {
         bigint id PK
         bigint user_id FK "null for a machine"
-        string machine_id "null for a user"
+        string machine_id FK "null for a user"
         string action
         string entity_type
         string entity_id
@@ -178,12 +180,15 @@ A record matches the machine's started load when all of these are true:
 
 - the cycle started at or after the load was started, compared in whole seconds
 - the cycle started at most 15 minutes after that (*assumption*)
-- the cycle start is not later than the time the server received the record
+- the cycle started at most 5 seconds after the server received the record
+  (*assumption*, room for small clock differences)
 
 The lower limit stops an old record from matching a new load. The upper limit
 stops the reverse: if a record is lost, a later cycle must not prove that the
 old load was washed. This needs the washer and server clocks to be synchronized.
-If they are not, the record stays unmatched and no set moves forward.
+If they are not, the record stays unmatched and no set moves forward. The end time
+is not used: the washer simulator can run faster than real time, so its end time
+is often in the future.
 
 **Rejected:** matching the next record that arrives from the machine. Records
 can be delayed or resent, so arrival order proves nothing.
@@ -199,8 +204,14 @@ but it replaces machine evidence with an opinion.
 ### DR-006: Refused records are not stored
 
 A record gets 422 when its program is not on the allow-list, it has no start
-time, its `schemaVersion` is not 1, or it contradicts itself (PASS with a fault
-code). It is written to the application log only. The allow-list contains
+time, its `schemaVersion` is not 1, or it contradicts itself. These records
+contradict themselves:
+
+- PASS with a fault code, or FAIL without one
+- PASS with an A0 below 3000, the washer's target for this program, or without A0
+- a `cycleId` that does not start with the record's own machine and start time
+
+The refusal is written to the application log only. The allow-list contains
 `Standard` (*assumption*); everything else, including `Demo`, is refused.
 
 **Rejected:** a block-list with only `Demo`. A new test program would then count
@@ -218,16 +229,20 @@ like a conflict.
 
 ### DR-008: An API key belongs to one washer
 
-The key is stored as a hash. A record whose `machineId` is not the key's machine
-gets 403.
+A supervisor registers the washer and sees its key once. Only a SHA-256 hash is
+stored. A record whose `machineId` is not the key's machine gets 403.
 
 **Rejected:** one shared key. Any washer could then send evidence for another.
+Also rejected: BCrypt for keys. It is slow on purpose, to protect passwords that
+people can guess. A random 256-bit key cannot be guessed, and a plain hash can be
+looked up directly.
 
 ### DR-009: Sets change state when a load starts, not when they are scanned
 
 Scanning puts a set in an OPEN load and it can be taken out again. Starting the
 load moves all its sets together. Because the load is a column on the round, a
-set cannot be in two loads at once.
+set cannot be in two loads at once. A partial unique index allows only one
+started load per machine.
 
 **Rejected:** changing state on each scan. A scanning mistake would need a
 backwards transition that does not exist in the real process.
@@ -243,20 +258,30 @@ would quietly cancel a recall.
 
 ### DR-011: Optimistic locking, and a recall retries
 
-Sets and loads have a version. The client sends back the version it last saw, so
-a change based on an old screen is also refused. If two users change the same row, the second one
-gets 409 and reloads. A recall is different: if a set is issued at the same
-moment, the whole recall is run again on the new data and reports that set as
-used.
+Sets, rounds and loads have a version. If two users change the same row, the
+second one gets 409 and reloads. To change a set or start a load, the client also
+sends the version it last saw, so a change based on an old screen is refused.
+Scanning raises the version of the load, so a scan and a start cannot both succeed
+at the same moment.
 
-**Rejected:** pessimistic locks. Conflicts are rare here, and a forgotten lock
-would block other users.
+A recall is different: if a set is issued at the same moment, the whole recall is
+run again on the new data and reports that set as used.
+
+A cycle record is also different. A washer cannot reload and decide, so the record
+locks the started load for its short transaction. If a user is aborting the load,
+the record waits and is then stored as unmatched.
+
+**Rejected:** locking rows while a user is working on them. Conflicts are rare
+here, and a forgotten lock would block other users.
 
 ### DR-012: The database refuses changes to the audit log
 
 A trigger rejects UPDATE, DELETE and TRUNCATE on the audit table. The code that
 writes an event refuses to run outside a transaction, so an event is always saved
 or rolled back together with its change.
+
+Each event has exactly one actor, a user or a machine. A CHECK constraint makes
+sure of it.
 
 **Rejected:** relying only on the application having no update method. A bug or a
 manual query could still change history.
@@ -319,6 +344,15 @@ first event on.
 **Rejected:** building the workflow first with a placeholder user. The oldest
 part of the history would not say who did what.
 
+### DR-019: Machines and browsers have separate security rules
+
+Paths under `/api/machine/` accept only an API key and never create a session.
+All other paths accept only the browser login. CSRF protection is off for
+machines, because a browser never sends an API key by itself.
+
+**Rejected:** a technical user account for each washer. It would need a password
+and a session, and the audit log could not tell machines from people.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -345,4 +379,7 @@ option that is safest for a set: when in doubt, it is reprocessed.
 - There is no screen or endpoint to manage users. Outside the demo profile they
   are added in the database.
 - Failed logins are not limited or locked out.
+- An API key cannot be replaced or withdrawn yet. This needs a change in the
+  database.
+- An unused open load cannot be deleted, only emptied and used again.
 - Sessions are kept in memory, so a restart logs everyone out.

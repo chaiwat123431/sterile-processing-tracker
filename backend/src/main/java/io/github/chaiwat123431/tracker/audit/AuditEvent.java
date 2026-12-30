@@ -29,6 +29,8 @@ public class AuditEvent {
 	@ManyToOne(fetch = FetchType.LAZY)
 	private AppUser user;
 
+	private String machineId;
+
 	@Enumerated(EnumType.STRING)
 	private AuditAction action;
 
@@ -49,9 +51,10 @@ public class AuditEvent {
 	protected AuditEvent() {
 	}
 
-	AuditEvent(AppUser user, AuditAction action, String entityType, String entityId, Map<String, Object> beforeState,
-			Map<String, Object> afterState, String reason) {
+	AuditEvent(AppUser user, String machineId, AuditAction action, String entityType, String entityId,
+			Map<String, Object> beforeState, Map<String, Object> afterState, String reason) {
 		this.user = user;
+		this.machineId = machineId;
 		this.action = action;
 		this.entityType = entityType;
 		this.entityId = entityId;
@@ -61,8 +64,14 @@ public class AuditEvent {
 		this.occurredAt = Instant.now();
 	}
 
+	/** Null when a machine caused the event. */
 	public String getUsername() {
-		return user.getUsername();
+		return user == null ? null : user.getUsername();
+	}
+
+	/** Null when a user caused the event. */
+	public String getMachineId() {
+		return machineId;
 	}
 
 	public AuditAction getAction() {

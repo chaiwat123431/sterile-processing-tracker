@@ -35,9 +35,16 @@ class InstrumentSet {
 		this.state = SetState.DECONTAMINATION;
 	}
 
-	/** The only way to change the state, so the transition rules cannot be skipped. */
+	// These two methods are the only way to change the state, so the transition
+	// rules cannot be skipped.
+
 	void changeState(SetState to, Role role, String reason) {
-		SetTransitions.check(state, to, role, reason);
+		SetTransitions.checkByUser(state, to, role, reason);
+		state = to;
+	}
+
+	void changeStateByLoad(SetState to) {
+		SetTransitions.checkByLoad(state, to);
 		state = to;
 	}
 
