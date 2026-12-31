@@ -12,6 +12,7 @@ const PAGES = [
   { path: '/inspection', label: 'Inspection' },
   { path: '/sterilizer-loads', label: 'Sterilizer loads' },
   { path: '/issue', label: 'Issue to case' },
+  { path: '/recalls', label: 'Recalls' },
 ]
 
 export function Layout({ user }: { user: User }) {
@@ -29,14 +30,14 @@ export function Layout({ user }: { user: User }) {
         Skip to content
       </a>
       <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <span className="font-semibold">Sterile Processing Tracker</span>
           <nav aria-label="Main" className="flex flex-wrap gap-1">
             {PAGES.map((page) => (
               <NavLink
                 key={page.path}
                 to={page.path}
-                className="flex min-h-11 items-center rounded-md px-3 hover:bg-slate-100 aria-[current=page]:bg-teal-800 aria-[current=page]:text-white"
+                className="flex min-h-11 items-center rounded-md px-2 hover:bg-slate-100 aria-[current=page]:bg-teal-800 aria-[current=page]:text-white"
               >
                 {page.label}
               </NavLink>
@@ -56,7 +57,7 @@ export function Layout({ user }: { user: User }) {
       <main
         id="content"
         tabIndex={-1}
-        className="mx-auto max-w-6xl p-4 outline-none [&_td_a]:font-medium [&_td_a]:text-teal-900 [&_td_a]:underline"
+        className="mx-auto max-w-6xl p-4 outline-none [&_td_a]:font-medium [&_td_a]:text-teal-900 [&_td_a]:whitespace-nowrap [&_td_a]:underline"
       >
         <Outlet />
       </main>

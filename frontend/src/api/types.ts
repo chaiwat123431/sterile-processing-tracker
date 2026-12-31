@@ -92,3 +92,33 @@ export interface UnmatchedRecord {
   faultCode: string | null
   receivedAt: string
 }
+
+export type RecallCategory = 'IN_USE' | 'USED_AND_RETURNED' | 'QUARANTINED' | 'RETURNED_UNUSED'
+
+export interface Position {
+  state: SetState
+  round: number
+}
+
+export interface RecalledSet {
+  barcode: string
+  name: string
+  category: RecallCategory
+  affectedRound: number
+  atRecall: Position
+  now: Position
+  caseReference: string | null
+  usedAt: string | null
+}
+
+export interface RecallReport {
+  loadId: number
+  machineId: string
+  startedAt: string
+  indicatorResult: IndicatorResult
+  recalledAt: string
+  reason: string
+  counts: { inUse: number; usedAndReturned: number; quarantined: number; returnedUnused: number }
+  sets: RecalledSet[]
+  loadsToReview: SterilizerLoad[]
+}
