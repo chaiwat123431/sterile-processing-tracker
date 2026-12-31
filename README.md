@@ -7,29 +7,31 @@ This is an educational project, not certified medical software. It must never
 contain patient data.
 
 Work in progress. The planned behaviour is described in
-[docs/design.md](docs/design.md), the endpoints so far in
-[docs/api.md](docs/api.md).
+[docs/design.md](docs/design.md), the endpoints in [docs/api.md](docs/api.md).
 
 ## Run locally
 
-Needs Java 21, Node.js 22 and Docker.
+Needs Java 21, Node.js 22 and Docker. Run the backend and the frontend in separate
+terminals, each from the repository root:
 
 ```sh
 docker compose up -d
-cd backend && ./mvnw spring-boot:run     # http://localhost:8080/actuator/health
-cd frontend && npm ci && npm run dev     # http://localhost:5173
+cd backend && DEMO_PASSWORD=... ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
-Run the backend and the frontend in separate terminals, each from the
-repository root.
+```sh
+cd frontend && npm ci && npm run dev
+```
 
-### Demo users
+Then open http://localhost:5173 and log in as `demo-technician` or
+`demo-supervisor`, both with the password you chose. The `demo` profile also
+creates invented sets and plays the washer `WD-DEMO-01`, which finishes a started
+load after a few seconds.
 
-A normal start creates no users. The `demo` profile adds `demo-technician` and
-`demo-supervisor`, both with the password you choose:
+Without the profile there are no users and no data:
 
 ```sh
-cd backend && DEMO_PASSWORD=... ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+cd backend && ./mvnw spring-boot:run     # http://localhost:8080/actuator/health
 ```
 
 ## Test
