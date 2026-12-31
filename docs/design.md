@@ -461,6 +461,32 @@ because of one bad test, and the guideline leaves room for judgement.
 [cdc-rec]: https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/summary-recommendations.html
 [cdc-practice]: https://www.cdc.gov/infection-control/hcp/disinfection-sterilization/sterilizing-practices.html
 
+### DR-026: The screens always show what the server says
+
+After every change, successful or not, the frontend loads all data on the screen
+again. One click can move many sets, and after a version conflict the user must
+see the current data before trying again. A change is never repeated or held back
+while offline, because it was based on a screen that may be old by then. When the
+answer is lost, the message says that the change may or may not have been saved.
+
+The role only decides which actions are shown. The backend checks every request.
+
+**Rejected:** updating the screen before the server answers. It feels faster, but
+it could show a set as sterilized or issued when the backend has refused it.
+
+### DR-027: The demo has invented data and plays one washer
+
+With the `demo` profile, an empty demo is filled with invented sets through the
+REST API, so the data follows the same rules and has a real history. Nobody has a
+washer at home, so the profile also creates PASS records for the machine
+`WD-DEMO-01`, five seconds after its load was started (*assumption*). They are checked and
+matched like all other records. Only the API key is skipped, because they never
+leave the application.
+
+**Rejected:** a button that marks a load as washed. It would be a way around the
+cycle record that also exists outside the demo. Also rejected: inserting the demo
+data with SQL, which could create states that the rules do not allow.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -495,4 +521,7 @@ option that is safest for a set: when in doubt, it is reprocessed.
 - Issuing cannot be undone. A set issued by mistake goes back through
   DECONTAMINATION and its round keeps the case reference.
 - An unused open load cannot be deleted, only emptied and used again.
+- Machines can only be registered through the API, there is no screen for it yet.
+- The backend does not serve the built frontend yet (DR-016). During development
+  the Vite server passes `/api` on to the backend, which also gives one origin.
 - Sessions are kept in memory, so a restart logs everyone out.

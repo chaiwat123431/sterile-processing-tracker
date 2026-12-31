@@ -20,4 +20,6 @@ interface WasherLoadRepository extends JpaRepository<WasherLoad, Long> {
 	@Query("select l from WasherLoad l where l.machineId = :machineId and l.status = STARTED")
 	Optional<WasherLoad> findStartedAndLock(String machineId);
 
+	Optional<WasherLoad> findByMachineIdAndStatus(String machineId, WasherLoadStatus status);
+
 }
