@@ -157,7 +157,7 @@ test('a failed scan stays visible after the next good scan', async () => {
   const fetchMock = fakeBackend(answers)
   renderApp('/washer-loads/7')
 
-  await userEvent.type(await screen.findByLabelText('Set barcode'), 'set-9{Enter}')
+  await userEvent.type(await screen.findByLabelText('Set barcode'), 'set-9{Enter}set-9{Enter}')
   await screen.findByRole('alert')
   answers['POST /api/washer-loads/7/sets'] = json(load)
   answers['GET /api/washer-loads/7'] = json({

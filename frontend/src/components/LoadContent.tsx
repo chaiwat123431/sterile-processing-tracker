@@ -9,6 +9,15 @@ import { ChangeError, ErrorBox } from './errors.tsx'
 import { ScanForm } from './ScanForm.tsx'
 import { Button, Card, Table } from './ui.tsx'
 
+interface FailedScan {
+  barcode: string
+  message: string
+}
+
+function without(failed: FailedScan[], barcode: string): FailedScan[] {
+  return failed.filter((scan) => scan.barcode !== barcode)
+}
+
 /** The sets of a washer or sterilizer load. An open load can be changed and started. */
 export function LoadContent({
   load,
@@ -19,16 +28,18 @@ export function LoadContent({
   apiPath: string
   scanHint: string
 }) {
-  const [failedScans, setFailedScans] = useState<{ barcode: string; message: string }[]>([])
+  const [failedScans, setFailedScans] = useState<FailedScan[]>([])
   const scan = useMutation({
     mutationFn: (barcode: string) => post(`${apiPath}/sets`, { barcode }),
     // One after the other: two scans at the same moment would conflict on the load version.
     scope: { id: apiPath },
-    onMutate: (barcode) =>
-      setFailedScans((failed) => failed.filter((entry) => entry.barcode !== barcode)),
+    onSuccess: (_, barcode) => setFailedScans((failed) => without(failed, barcode)),
     // A list, because a later good scan must not hide an earlier failed one.
     onError: (error, barcode) =>
-      setFailedScans((failed) => [...failed, { barcode, message: describeChangeError(error) }]),
+      setFailedScans((failed) => [
+        ...without(failed, barcode),
+        { barcode, message: describeChangeError(error) },
+      ]),
   })
   const takeOut = useMutation({
     mutationFn: (barcode: string) => remove(`${apiPath}/sets/${encodeURIComponent(barcode)}`),
