@@ -8,6 +8,8 @@ import { InspectionPage } from './pages/InspectionPage.tsx'
 import { IssuePage } from './pages/IssuePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { RecallReportPage } from './pages/RecallReportPage.tsx'
+import { RecallsPage } from './pages/RecallsPage.tsx'
 import { SetPage } from './pages/SetPage.tsx'
 import { SetsPage } from './pages/SetsPage.tsx'
 import { SterilizerLoadPage } from './pages/SterilizerLoadPage.tsx'
@@ -38,6 +40,8 @@ function Pages({ user }: { user: User }) {
         <Route path="inspection" element={<InspectionPage />} />
         <Route path="sterilizer-loads" element={<SterilizerLoadsPage />} />
         <Route path="sterilizer-loads/:id" element={<SterilizerLoadPage />} />
+        <Route path="sterilizer-loads/:id/recall" element={<RecallReportPage />} />
+        <Route path="recalls" element={<RecallsPage />} />
         <Route path="issue" element={<IssuePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

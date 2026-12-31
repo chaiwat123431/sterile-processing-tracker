@@ -5,6 +5,7 @@ import { sterilizerLoadQuery } from '../api/queries.ts'
 import type { Result } from '../api/types.ts'
 import { IndicatorBadge, StatusBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
+import { IndicatorAndRecall } from '../components/IndicatorAndRecall.tsx'
 import { LoadContent } from '../components/LoadContent.tsx'
 import { ResultForm } from '../components/ResultForm.tsx'
 import { Badge, Card, Page } from '../components/ui.tsx'
@@ -48,6 +49,7 @@ export function SterilizerLoadPage() {
                 />
               </Card>
             )}
+            {details.status === 'PASSED' && <IndicatorAndRecall load={details} apiPath={apiPath} />}
             <LoadContent
               load={details}
               apiPath={apiPath}

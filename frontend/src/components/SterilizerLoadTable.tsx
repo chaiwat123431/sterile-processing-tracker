@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import type { SterilizerLoad } from '../api/types.ts'
 import { formatTime } from '../labels.ts'
 import { IndicatorBadge, StatusBadge } from './badges.tsx'
-import { Badge, Table } from './ui.tsx'
+import { Table } from './ui.tsx'
 
 export function SterilizerLoadTable({ label, loads }: { label: string; loads: SterilizerLoad[] }) {
   return (
@@ -20,7 +20,13 @@ export function SterilizerLoadTable({ label, loads }: { label: string; loads: St
             <IndicatorBadge result={load.indicatorResult} />
           </td>
           <td>{formatTime(load.startedAt)}</td>
-          <td>{load.recalledAt ? <Badge tone="bad">Recalled</Badge> : '–'}</td>
+          <td>
+            {load.recalledAt ? (
+              <Link to={`/sterilizer-loads/${load.id}/recall`}>Affected sets</Link>
+            ) : (
+              '–'
+            )}
+          </td>
         </tr>
       ))}
     </Table>

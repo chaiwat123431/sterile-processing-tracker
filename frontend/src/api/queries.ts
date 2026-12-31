@@ -4,6 +4,7 @@ import type {
   HistoryEvent,
   Load,
   Machine,
+  RecallReport,
   SetDetails,
   SetListItem,
   SterilizerLoad,
@@ -67,4 +68,10 @@ export const sterilizerLoadQuery = (id: string) =>
   queryOptions({
     queryKey: ['sterilizer-loads', id],
     queryFn: () => get<WithSets<SterilizerLoad>>(`/api/sterilizer-loads/${id}`),
+  })
+
+export const recallQuery = (id: string) =>
+  queryOptions({
+    queryKey: ['sterilizer-loads', id, 'recall'],
+    queryFn: () => get<RecallReport>(`/api/sterilizer-loads/${id}/recall`),
   })

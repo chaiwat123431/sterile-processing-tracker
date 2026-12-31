@@ -40,3 +40,13 @@ cd backend && ./mvnw spring-boot:run     # http://localhost:8080/actuator/health
 cd backend && ./mvnw verify              # needs Docker for Testcontainers
 cd frontend && npm run lint && npm test
 ```
+
+The end-to-end test plays the full story in a browser, from registering a set to
+the recall report. It starts both servers if they are not running, and adds a set
+and two loads to the local database:
+
+```sh
+docker compose up -d
+cd frontend && npx playwright install chromium
+DEMO_PASSWORD=... npm run e2e
+```

@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // The tests in e2e/ belong to Playwright.
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: './src/testSetup.ts',
   },
