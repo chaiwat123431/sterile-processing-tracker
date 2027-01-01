@@ -9,6 +9,8 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
   await test.step('a supervisor registers a set', async () => {
     await page.goto('/')
     await logIn(page, 'demo-supervisor')
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    await openPage(page, 'Sets')
     // The demo data is created just after the backend starts to answer.
     await expect(async () => {
       await page.reload()

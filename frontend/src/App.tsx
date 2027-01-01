@@ -8,6 +8,7 @@ import { InspectionPage } from './pages/InspectionPage.tsx'
 import { IssuePage } from './pages/IssuePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { OverviewPage } from './pages/OverviewPage.tsx'
 import { RecallReportPage } from './pages/RecallReportPage.tsx'
 import { RecallsPage } from './pages/RecallsPage.tsx'
 import { SetPage } from './pages/SetPage.tsx'
@@ -32,7 +33,8 @@ function Pages({ user }: { user: User }) {
   return (
     <Routes>
       <Route element={<Layout user={user} />}>
-        <Route index element={<Navigate to="/sets" replace />} />
+        <Route index element={<Navigate to="/overview" replace />} />
+        <Route path="overview" element={<OverviewPage />} />
         <Route path="sets" element={<SetsPage />} />
         <Route path="sets/:barcode" element={<SetPage />} />
         <Route path="washer-loads" element={<WasherLoadsPage />} />

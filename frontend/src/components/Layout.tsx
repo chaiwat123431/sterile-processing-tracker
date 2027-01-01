@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, matchPath, Outlet, useLocation } from 'react-router'
+import { Link, matchPath, Outlet, useLocation, useNavigate } from 'react-router'
 import { post } from '../api/client.ts'
 import { endSession } from '../api/session.ts'
 import type { User } from '../api/types.ts'
@@ -9,6 +9,7 @@ import { ChangeError } from './errors.tsx'
 import { Button } from './ui.tsx'
 
 const PAGES = [
+  { path: '/overview', label: 'Overview' },
   { path: '/sets', label: 'Sets' },
   { path: '/washer-loads', label: 'Washing' },
   { path: '/inspection', label: 'Inspection' },
@@ -26,11 +27,14 @@ function menuPath(pathname: string): string {
 
 export function Layout({ user }: { user: User }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const currentPath = menuPath(useLocation().pathname)
   const logOut = useMutation({
     mutationFn: async () => {
       await post('/api/auth/logout')
       endSession(queryClient, false)
+      // The next user starts at the overview, not on the last page of this user.
+      navigate('/')
     },
   })
 

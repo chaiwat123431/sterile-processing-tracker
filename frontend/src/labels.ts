@@ -88,6 +88,11 @@ export function withReadableCodes(message: string): string {
   )
 }
 
+/** For example "1 set is" or "2 sets are". */
+export function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
 const dateTime = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeStyle: 'short',
