@@ -37,6 +37,7 @@ Skip this if `swapon --show` printed something. Swap is a safety net for short p
 that Linux does not stop a container of either project.
 
 ```sh
+cp -p /etc/fstab ~/fstab.before-steril
 sudo fallocate -l 2G /swapfile
 sudo chmod 600 /swapfile
 sudo mkswap /swapfile
@@ -73,17 +74,11 @@ ls -l .env         # must start with -rw-------
 PostgreSQL reads the password only when its volume is created. Changing it later in `.env`
 alone locks the backend out.
 
-## 4. Allow the server to download the images
+## 4. Check that the images are public
 
-The packages are private as long as they are not made public on GitHub. Create a personal
-access token (classic) with only the scope `read:packages`, then:
-
-```sh
-docker login ghcr.io -u chaiwat123431       # paste the token as the password
-```
-
-Docker stores the token unencrypted in `~/.docker/config.json`. When both packages are
-public, this step is not needed.
+Both packages are public on GitHub, so the server needs no login and no token. A new
+package starts as private. If the download in step 5 is denied, open the package on GitHub
+and change its visibility there.
 
 ## 5. First start
 
@@ -106,7 +101,16 @@ docker compose exec web wget -qO- http://127.0.0.1:8080/ | head -5
 
 ### The change in the other project
 
-Make it in the repository of the other project, with its own pull request.
+Make it in the repository of the other project, with its own pull request. That repository
+has no CI, so check the change on your own computer before you merge it:
+
+```sh
+docker run --rm -e PUBLIC_HOSTNAME=89.167.113.165.sslip.io \
+  -v "$PWD/deploy/vps/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+  caddy validate --config /etc/caddy/Caddyfile      # "Valid configuration"
+POSTGRES_PASSWORD=x PUBLIC_HOSTNAME=x docker compose \
+  -f docker-compose.yml -f docker-compose.prod.yml config -q      # no output
+```
 
 `deploy/vps/Caddyfile`, add at the end:
 
@@ -154,8 +158,18 @@ CADDY=$(docker ps -q --filter label=com.docker.compose.project=monitoring-failur
 echo "$CADDY"                               # must print exactly one id
 ```
 
-Bring the merged change to the server, with `git pull --ff-only` or the way that project
-describes. Do not run its `up` command. Then check both files:
+The folder on the server is not a git checkout, so `git pull` does not work there. Copy only
+the two changed files. Do not run the `up` command of that project.
+
+**computer**, in the repository of the other project, after the merge:
+
+```sh
+git switch main && git pull --ff-only
+scp deploy/vps/Caddyfile root@89.167.113.165:monitoring-failure-prediction/deploy/vps/
+scp docker-compose.prod.yml root@89.167.113.165:monitoring-failure-prediction/
+```
+
+Then check both files on the server:
 
 ```sh
 docker run --rm -e PUBLIC_HOSTNAME=89.167.113.165.sslip.io \
@@ -164,7 +178,8 @@ docker run --rm -e PUBLIC_HOSTNAME=89.167.113.165.sslip.io \
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod config -q
 ```
 
-Stop here if one of them reports an error. Nothing has changed yet. Otherwise:
+Stop here if one of them reports an error, and copy the two backups back. Caddy itself has
+not changed yet. Otherwise:
 
 ```sh
 docker network connect steril-edge "$CADDY"
@@ -172,9 +187,9 @@ docker exec -i "$CADDY" caddy reload --adapter caddyfile --config - < deploy/vps
 docker logs --since 2m "$CADDY" 2>&1 | grep -i steril     # the certificate takes up to a minute
 ```
 
-The file is sent through standard input on purpose. `git pull` replaces the file, and the
-running container still sees the old one. If Caddy refuses a config, it keeps using the
-old one.
+The file is sent through standard input on purpose. Some tools replace a file instead of
+writing into it, and then the running container still sees the old one. If Caddy refuses a
+config, it keeps using the old one.
 
 ### Undo it
 
@@ -187,9 +202,7 @@ cp ~/docker-compose.prod.yml.before-steril docker-compose.prod.yml
 ```
 
 If the terminal was closed, set `CADDY` again first. Then revert the pull request in the
-other repository. If the folder is a git checkout, run
-`git checkout -- deploy/vps/Caddyfile docker-compose.prod.yml` before the next `git pull`,
-because the two copied files count as local changes.
+other repository.
 
 ## 7. Verify
 
@@ -209,7 +222,7 @@ Log in with both accounts in a browser, and open the other site once.
 
 ## 8. Reset the data every night
 
-Try the script by hand first. It takes about 15 to 60 seconds, and the demo is offline
+Try the script by hand first. It takes about 30 seconds, and the demo is offline
 during that time.
 
 ```sh
@@ -219,11 +232,11 @@ during that time.
 Then add it with `crontab -e`, as the user who runs Docker:
 
 ```
-30 2 * * * /opt/steril-demo/reset-demo.sh > /opt/steril-demo/reset.log 2>&1
+30 8 * * * /opt/steril-demo/reset-demo.sh > /opt/steril-demo/reset.log 2>&1
 ```
 
-Cron uses the time zone of the server, see `timedatectl`. The log contains only the last
-run.
+Cron uses the time zone of the server, which is UTC. 08:30 UTC is 03:30 in Montreal in
+winter and 04:30 in summer. The log contains only the last run.
 
 The script stops the backend, drops and creates the database `tracker` inside the
 PostgreSQL container of the compose project `steril-demo`, and starts the backend, which
@@ -264,6 +277,58 @@ docker inspect steril-demo-backend-1 --format '{{.RestartCount}} {{.State.OOMKil
 
 The logs contain the IP addresses of visitors. Each container keeps at most 30 MB.
 
+## System updates and a reboot
+
+Plan them, because both sites go offline. Not only a reboot does this: an update of Docker
+itself also stops all containers.
+
+**What comes back.** The three containers of this project start again by themselves. In the
+other project only `consumer` does. Its Caddy, frontend, backend and both data stores have
+no restart policy, so **both sites stay offline until you start them by hand**.
+
+Before:
+
+```sh
+docker ps --format '{{.Names}} {{.Status}}'      # everything healthy, note what runs
+cat /var/run/reboot-required.pkgs                # why a reboot is needed, if it is
+sudo apt update && apt list --upgradable         # look for docker and containerd
+```
+
+Update and reboot:
+
+```sh
+sudo apt upgrade
+sudo reboot
+```
+
+After, connect again and start the containers of the other project in this order. Start
+them by name. `docker compose start` or `up` could also run its `producer` again, which
+must not happen without the preparation that project describes.
+
+```sh
+P=monitoring-failure-prediction
+docker start $P-timescaledb-1 $P-redpanda-1
+docker ps --format '{{.Names}} {{.Status}}'      # repeat until both are healthy
+docker start $P-backend-1 $P-frontend-1
+docker start $P-caddy-1
+```
+
+Do the same after an update that restarted Docker without a reboot. Then check:
+
+```sh
+swapon --show                                    # /swapfile is active again
+docker ps --format '{{.Names}} {{.Status}}'      # six of the other project, three steril-demo
+docker network inspect steril-edge --format '{{range .Containers}}{{.Name}} {{end}}'   # Caddy and web
+curl -s -o /dev/null -w '%{http_code}\n' https://89.167.113.165.sslip.io/health
+curl -s -o /dev/null -w '%{http_code}\n' https://89.167.113.165.sslip.io/api/series
+```
+
+Both must print 200. Run step 7 for this project, and open both sites in a browser. The
+demo data survives a reboot, but everyone is logged out.
+
+These steps follow from the settings of the containers. They were not tried with a real
+reboot yet.
+
 ## Remove
 
 Start with Caddy. If the network is removed while the other project still uses it, that
@@ -278,8 +343,5 @@ cd /opt/steril-demo
 docker compose down --volumes
 docker network rm steril-edge
 docker image ls 'ghcr.io/chaiwat123431/sterile-processing-tracker-*'   # then docker image rm
-docker logout ghcr.io
 cd / && sudo rm -r /opt/steril-demo
 ```
-
-Delete the personal access token on GitHub too.
