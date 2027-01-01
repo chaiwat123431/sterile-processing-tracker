@@ -64,6 +64,10 @@ test('a supervisor reviews a record with a reason', async () => {
   await userEvent.click(await screen.findByRole('button', { name: `Review ${record.cycleId}` }))
   await userEvent.type(screen.getByLabelText('Reason'), 'Test run')
   await userEvent.click(screen.getByRole('button', { name: 'Mark as reviewed' }))
+  const dialog = screen.getByRole('dialog', { name: 'Mark this record as reviewed?' })
+  expect(dialog.textContent).toContain(record.cycleId)
+  expect(dialog.textContent).toContain('Reason: Test run')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as reviewed' }))
 
   expect(await screen.findByText('Reason: Test run')).toBeDefined()
   expect(screen.queryByRole('button', { name: 'Mark as reviewed' })).toBeNull()
@@ -88,7 +92,27 @@ test('shows the review of someone else who was faster', async () => {
 
   await userEvent.click(await screen.findByRole('button', { name: `Review ${record.cycleId}` }))
   await userEvent.type(screen.getByLabelText('Reason'), 'Late{Enter}')
+  const dialog = screen.getByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Mark as reviewed' }))
 
   expect((await screen.findByRole('alert')).textContent).toBe('This record was already reviewed.')
   expect(await screen.findByText('Reason: Test run')).toBeDefined()
+})
+
+test('scanning into the reason field never reviews a record', async () => {
+  const fetchMock = fakeBackend({
+    ...washingPage,
+    'GET /api/auth/me': supervisor,
+    'GET /api/cycle-records/unmatched': json([record]),
+  })
+  renderApp('/washer-loads')
+
+  await userEvent.click(await screen.findByRole('button', { name: `Review ${record.cycleId}` }))
+  await userEvent.type(screen.getByLabelText('Reason'), 'SET-1{Enter}')
+  expect(screen.getByRole('dialog')).toBeDefined()
+  // The next scan goes to the focused button, which is Cancel.
+  await userEvent.keyboard('SET-2{Enter}')
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
 })

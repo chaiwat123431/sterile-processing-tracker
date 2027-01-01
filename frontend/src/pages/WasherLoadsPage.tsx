@@ -5,6 +5,7 @@ import { unmatchedRecordsQuery, washerLoadsQuery } from '../api/queries.ts'
 import { useIsSupervisor } from '../api/session.ts'
 import type { Review } from '../api/types.ts'
 import { ResultBadge, StatusBadge } from '../components/badges.tsx'
+import { ConfirmDialog } from '../components/ConfirmDialog.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { NewLoadForm } from '../components/NewLoadForm.tsx'
 import { ReasonForm } from '../components/ReasonForm.tsx'
@@ -46,6 +47,7 @@ function UnmatchedRecords() {
   const records = useQuery(unmatchedRecordsQuery)
   const isSupervisor = useIsSupervisor()
   const [selected, setSelected] = useState<string | null>(null)
+  const [toConfirm, setToConfirm] = useState<{ cycleId: string; reason: string } | null>(null)
   const review = useMutation({
     mutationFn: ({ cycleId, reason }: { cycleId: string; reason: string }) =>
       post(`/api/cycle-records/${encodeURIComponent(cycleId)}/review`, { reason }),
@@ -106,7 +108,7 @@ function UnmatchedRecords() {
                           autoFocus
                           isPending={review.isPending}
                           error={review.error}
-                          onSubmit={(reason) => review.mutate({ cycleId: record.cycleId, reason })}
+                          onSubmit={(reason) => setToConfirm({ cycleId: record.cycleId, reason })}
                         />
                       </td>
                     </tr>
@@ -117,6 +119,18 @@ function UnmatchedRecords() {
           )
         }
       </QueryResult>
+      {toConfirm && (
+        <ConfirmDialog
+          title="Mark this record as reviewed?"
+          confirm="Mark as reviewed"
+          onConfirm={() => review.mutate(toConfirm)}
+          onClose={() => setToConfirm(null)}
+        >
+          <p>Cycle record {toConfirm.cycleId}. The review moves no sets.</p>
+          <p>Reason: {toConfirm.reason}</p>
+          <p>This cannot be undone.</p>
+        </ConfirmDialog>
+      )}
     </Card>
   )
 }
