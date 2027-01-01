@@ -48,6 +48,9 @@ test('a recall by hand sends the reason and opens the report', async () => {
 
   await userEvent.type(await screen.findByLabelText('Reason'), 'Wrong cycle result')
   await userEvent.click(screen.getByRole('button', { name: 'Recall load' }))
+  const dialog = screen.getByRole('dialog', { name: 'Recall load 3?' })
+  expect(dialog.textContent).toContain('Reason: Wrong cycle result')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Recall load' }))
 
   const section = within(
     await screen.findByRole('region', { name: '1 set was used and returned' }),
@@ -156,4 +159,20 @@ test('a failed indicator is only sent after it was confirmed', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Record and recall load' }))
   expect(await screen.findByRole('heading', { name: 'Recall of sterilizer load 3' })).toBeDefined()
   expect(sent()).toHaveLength(1)
+})
+
+test('scanning into the reason field never recalls a load', async () => {
+  const fetchMock = fakeBackend({
+    'GET /api/auth/me': supervisor,
+    'GET /api/sterilizer-loads/3': json(load),
+  })
+  renderApp('/sterilizer-loads/3')
+
+  await userEvent.type(await screen.findByLabelText('Reason'), 'SET-1{Enter}')
+  expect(screen.getByRole('dialog', { name: 'Recall load 3?' })).toBeDefined()
+  // The next scan goes to the focused button, which is Cancel.
+  await userEvent.keyboard('SET-2{Enter}')
+
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
 })

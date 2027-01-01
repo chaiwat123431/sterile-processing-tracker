@@ -17,6 +17,7 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
   const reportPath = `/sterilizer-loads/${load.id}/recall`
   const isRecalled = load.recalledAt !== null
   const [isConfirming, setIsConfirming] = useState(false)
+  const [recallReason, setRecallReason] = useState<string | null>(null)
 
   const recordIndicator = useMutation({
     mutationFn: (result: Result) => post(`${apiPath}/indicator-result`, { result }),
@@ -73,6 +74,21 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
           <p>This cannot be undone.</p>
         </ConfirmDialog>
       )}
+      {recallReason !== null && (
+        <ConfirmDialog
+          title={`Recall load ${load.id}?`}
+          confirm="Recall load"
+          onConfirm={() => recall.mutate(recallReason)}
+          onClose={() => setRecallReason(null)}
+        >
+          <p>
+            This will open a recall of sterilizer load {load.id} on {load.machineId}. Its sets in
+            storage go to quarantine.
+          </p>
+          <p>Reason: {recallReason}</p>
+          <p>This cannot be undone.</p>
+        </ConfirmDialog>
+      )}
       {isSupervisor && !isRecalled && (
         <Card title="Recall this load">
           <p>
@@ -84,7 +100,7 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
             hint="For example a cycle result that was typed in wrong."
             isPending={recall.isPending}
             error={recall.error}
-            onSubmit={(reason) => recall.mutate(reason)}
+            onSubmit={setRecallReason}
           />
         </Card>
       )}

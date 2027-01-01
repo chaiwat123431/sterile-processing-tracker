@@ -60,6 +60,12 @@ test('shows what needs attention and where the sets are', async () => {
     await tasks.findByText('1 recall has sets that are still in use or in quarantine'),
   ).toBeDefined()
   expect(tasks.queryByText(/cycle record/)).toBeNull()
+  // The most urgent comes first.
+  expect(tasks.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    expect.stringContaining('1 recall'),
+    expect.stringContaining('2 loads'),
+    expect.stringContaining('1 set'),
+  ])
 
   const counts = within(screen.getByRole('list', { name: 'Number of sets' }))
   expect(counts.getAllByRole('listitem').map((item) => item.textContent)).toEqual([

@@ -41,7 +41,7 @@ export function ResultForm({
             <input
               type="radio"
               name="result"
-              className="size-5"
+              className="size-5 accent-primary"
               checked={result === option}
               onChange={() => setResult(option)}
               required

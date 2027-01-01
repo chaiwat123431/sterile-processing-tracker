@@ -39,7 +39,7 @@ export function ConfirmDialog({
       <h2 id={`${id}-title`} className="text-xl font-semibold">
         {title}
       </h2>
-      <div id={`${id}-text`} className="space-y-2">
+      <div id={`${id}-text`} className="space-y-2 wrap-break-word">
         {children}
       </div>
       <div className="flex flex-wrap justify-end gap-3">

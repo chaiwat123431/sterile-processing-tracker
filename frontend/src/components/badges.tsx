@@ -1,16 +1,7 @@
 import type { IndicatorResult, LoadStatus, SetState } from '../api/types.ts'
 import { RESULT_LABELS, STATE_LABELS, STATUS_LABELS } from '../labels.ts'
-import { Badge, type Tone } from './ui.tsx'
-
-const STATE_TONES: Record<SetState, Tone> = {
-  DECONTAMINATION: 'neutral',
-  WASHING: 'info',
-  INSPECTION: 'info',
-  STERILIZATION: 'info',
-  STORAGE: 'good',
-  IN_USE: 'warning',
-  QUARANTINE: 'bad',
-}
+import { STATE_TONES, type Tone } from '../tones.ts'
+import { Badge } from './ui.tsx'
 
 const STATUS_TONES: Record<LoadStatus, Tone> = {
   OPEN: 'neutral',

@@ -25,7 +25,9 @@
 }
 
 @layer base {
-  :focus-visible {
+  /* After a mouse click browsers do not show the focus that a dialog sets itself. */
+  :focus-visible,
+  dialog button:focus {
     outline: 3px solid var(--color-primary);
     outline-offset: 2px;
   }
