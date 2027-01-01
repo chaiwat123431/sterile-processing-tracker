@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { post } from '../api/client.ts'
 import { useIsSupervisor } from '../api/session.ts'
 import type { Result, SterilizerLoad } from '../api/types.ts'
 import { ChangeError } from './errors.tsx'
 import { ReasonForm } from './ReasonForm.tsx'
 import { ResultForm } from './ResultForm.tsx'
-import { Card } from './ui.tsx'
+import { Card, TextLink } from './ui.tsx'
 
 /** What can still happen to a sterilizer load after its cycle has passed. */
 export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; apiPath: string }) {
@@ -28,9 +28,7 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
     <>
       {isRecalled && (
         <Card title="This load was recalled">
-          <Link to={reportPath} className="font-medium text-teal-900 underline">
-            Show the affected sets
-          </Link>
+          <TextLink to={reportPath}>Show the affected sets</TextLink>
         </Card>
       )}
       <ChangeError error={recordIndicator.error ?? recall.error} />
@@ -38,7 +36,7 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
         <Card title="Biological indicator">
           {isSupervisor ? (
             <ResultForm
-              // Without a new form, "Pass" would stay selected after it was saved.
+              // Without a new form, "Passed" would stay selected after it was saved.
               key={load.indicatorResult}
               legend={
                 load.indicatorResult === 'PASS' ? 'Correct the result' : 'Result of the indicator'

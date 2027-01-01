@@ -1,22 +1,32 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { NavLink, Outlet } from 'react-router'
+import { Link, matchPath, Outlet, useLocation } from 'react-router'
 import { post } from '../api/client.ts'
 import { endSession } from '../api/session.ts'
 import type { User } from '../api/types.ts'
+import { Brand } from './Brand.tsx'
+import { Disclaimer } from './Disclaimer.tsx'
 import { ChangeError } from './errors.tsx'
 import { Button } from './ui.tsx'
 
 const PAGES = [
   { path: '/sets', label: 'Sets' },
-  { path: '/washer-loads', label: 'Washer loads' },
+  { path: '/washer-loads', label: 'Washing' },
   { path: '/inspection', label: 'Inspection' },
-  { path: '/sterilizer-loads', label: 'Sterilizer loads' },
-  { path: '/issue', label: 'Issue to case' },
+  { path: '/sterilizer-loads', label: 'Sterilizing' },
+  { path: '/issue', label: 'Issue' },
   { path: '/recalls', label: 'Recalls' },
 ]
 
+/** The menu entry of a page. A recall report belongs to the recalls, not to its load. */
+function menuPath(pathname: string): string {
+  return matchPath('/sterilizer-loads/:id/recall', pathname)
+    ? '/recalls'
+    : `/${pathname.split('/')[1]}`
+}
+
 export function Layout({ user }: { user: User }) {
   const queryClient = useQueryClient()
+  const currentPath = menuPath(useLocation().pathname)
   const logOut = useMutation({
     mutationFn: async () => {
       await post('/api/auth/logout')
@@ -29,24 +39,31 @@ export function Layout({ user }: { user: User }) {
       <a href="#content" className="sr-only focus:not-sr-only focus:block focus:p-3">
         Skip to content
       </a>
-      <header className="border-b border-slate-300 bg-white">
+      <header className="bg-brand text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <span className="font-semibold">Sterile Processing Tracker</span>
-          <nav aria-label="Main" className="flex flex-wrap gap-1">
+          <Brand>
+            <span className="hidden xl:inline">Sterile Processing Tracker</span>
+            <span className="xl:hidden">SPT</span>
+          </Brand>
+          <nav aria-label="Main" className="order-last flex w-full flex-wrap gap-1 lg:order-none lg:w-auto">
             {PAGES.map((page) => (
-              <NavLink
+              <Link
                 key={page.path}
                 to={page.path}
-                className="flex min-h-11 items-center rounded-md px-2 hover:bg-slate-100 aria-[current=page]:bg-teal-800 aria-[current=page]:text-white"
+                aria-current={page.path === currentPath ? 'page' : undefined}
+                className="flex min-h-11 items-center rounded-md px-2.5 hover:bg-primary aria-[current=page]:bg-white aria-[current=page]:font-medium aria-[current=page]:text-brand"
               >
                 {page.label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <span className="text-sm">
-              {user.username} ({user.role === 'SUPERVISOR' ? 'supervisor' : 'technician'})
-            </span>
+            <p className="text-right text-sm leading-tight">
+              {user.username}
+              <span className="block text-mint">
+                {user.role === 'SUPERVISOR' ? 'Supervisor' : 'Technician'}
+              </span>
+            </p>
             <Button variant="secondary" disabled={logOut.isPending} onClick={() => logOut.mutate()}>
               Log out
             </Button>
@@ -57,19 +74,13 @@ export function Layout({ user }: { user: User }) {
       <main
         id="content"
         tabIndex={-1}
-        className="mx-auto max-w-6xl p-4 outline-none [&_td_a]:font-medium [&_td_a]:text-teal-900 [&_td_a]:whitespace-nowrap [&_td_a]:underline"
+        className="mx-auto max-w-6xl px-4 py-6 outline-none [&_td_a]:whitespace-nowrap"
       >
         <Outlet />
       </main>
-      <Disclaimer />
+      <footer className="mx-auto max-w-6xl p-4 text-sm text-muted">
+        <Disclaimer />
+      </footer>
     </>
-  )
-}
-
-export function Disclaimer() {
-  return (
-    <footer className="mx-auto max-w-6xl p-4 text-sm text-slate-600">
-      Educational project, not certified medical software. Never enter patient data.
-    </footer>
   )
 }

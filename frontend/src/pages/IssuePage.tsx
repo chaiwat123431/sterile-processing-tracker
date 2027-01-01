@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { post } from '../api/client.ts'
 import { setPath, setQuery, sterilizerLoadQuery } from '../api/queries.ts'
 import type { IssueResult, SetDetails } from '../api/types.ts'
-import { IndicatorBadge, StateBadge } from '../components/badges.tsx'
+import { ResultBadge, StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { ScanForm } from '../components/ScanForm.tsx'
 import { Button, Card, Notice, Page, TextField } from '../components/ui.tsx'
@@ -78,7 +78,7 @@ function IndicatorStatus({ set }: { set: SetDetails }) {
       {({ id, indicatorResult }) => (
         <div>
           <p>
-            Sterilizer load {id}, indicator: <IndicatorBadge result={indicatorResult} />
+            Sterilizer load {id}, indicator: <ResultBadge result={indicatorResult} />
           </p>
           {indicatorResult === 'PENDING' && (
             <p>The set can be used, but its load can still be recalled.</p>

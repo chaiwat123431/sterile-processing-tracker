@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { Link } from 'react-router'
 
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -15,7 +16,7 @@ export function Card({ title, children }: { title: string; children: ReactNode }
   return (
     <section
       aria-labelledby={id}
-      className="space-y-4 rounded-lg border border-slate-300 bg-white p-4"
+      className="space-y-4 rounded-lg border border-line bg-white p-4"
     >
       <h2 id={id} className="text-lg font-semibold">
         {title}
@@ -25,9 +26,18 @@ export function Card({ title, children }: { title: string; children: ReactNode }
   )
 }
 
+/** The padding makes it easier to touch. It does not move the text around the link. */
+export function TextLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="py-3 font-medium text-primary underline hover:text-brand">
+      {children}
+    </Link>
+  )
+}
+
 const BUTTON_STYLES = {
-  primary: 'bg-teal-800 text-white hover:bg-teal-900',
-  secondary: 'border border-slate-400 bg-white text-slate-900 hover:bg-slate-100',
+  primary: 'bg-primary text-white hover:bg-brand',
+  secondary: 'border border-muted bg-white text-ink hover:bg-page',
 }
 
 export function Button({
@@ -45,7 +55,7 @@ export function Button({
 }
 
 const CONTROL_STYLE =
-  'min-h-11 w-full max-w-md rounded-md border border-slate-500 bg-white px-3 aria-invalid:border-red-700'
+  'min-h-11 w-full max-w-md rounded-md border border-muted bg-white px-3 aria-invalid:border-recall'
 
 export function TextField({
   label,
@@ -67,10 +77,10 @@ export function TextField({
         autoComplete="off"
         {...props}
       />
-      <p id={`${id}-hint`} className="text-sm text-slate-600">
+      <p id={`${id}-hint`} className="text-sm text-muted">
         {hint}
       </p>
-      <p id={`${id}-error`} className="text-sm font-medium text-red-800">
+      <p id={`${id}-error`} className="text-sm font-medium text-on-bad">
         {error}
       </p>
     </div>
@@ -107,7 +117,7 @@ export function Table({
   return (
     <div className="overflow-x-auto">
       <table aria-label={label} className="w-full text-left">
-        <thead className="border-b border-slate-400 text-sm text-slate-700">
+        <thead className="border-b border-line text-sm text-muted">
           <tr>
             {columns.map((column) => (
               <th key={column} scope="col" className="py-2 pr-4 font-medium">
@@ -116,7 +126,7 @@ export function Table({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 [&_td]:py-3 [&_td]:pr-4">
+        <tbody className="divide-y divide-line [&_td]:py-3 [&_td]:pr-4">
           {children}
         </tbody>
       </table>
@@ -125,11 +135,11 @@ export function Table({
 }
 
 const TONES = {
-  neutral: 'bg-slate-200 text-slate-900',
-  info: 'bg-sky-100 text-sky-950',
-  good: 'bg-green-100 text-green-950',
-  warning: 'bg-amber-100 text-amber-950',
-  bad: 'bg-red-100 text-red-950',
+  neutral: 'border border-line bg-page text-ink',
+  info: 'border border-transparent bg-line text-ink',
+  good: 'border border-transparent bg-good text-on-good',
+  warning: 'border border-transparent bg-warning text-on-warning',
+  bad: 'border border-transparent bg-bad text-on-bad',
 }
 
 export type Tone = keyof typeof TONES

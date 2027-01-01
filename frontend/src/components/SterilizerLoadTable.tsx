@@ -1,8 +1,7 @@
-import { Link } from 'react-router'
 import type { SterilizerLoad } from '../api/types.ts'
 import { formatTime } from '../labels.ts'
-import { IndicatorBadge, StatusBadge } from './badges.tsx'
-import { Table } from './ui.tsx'
+import { ResultBadge, StatusBadge } from './badges.tsx'
+import { Table, TextLink } from './ui.tsx'
 
 export function SterilizerLoadTable({ label, loads }: { label: string; loads: SterilizerLoad[] }) {
   return (
@@ -10,19 +9,19 @@ export function SterilizerLoadTable({ label, loads }: { label: string; loads: St
       {loads.map((load) => (
         <tr key={load.id}>
           <td>
-            <Link to={`/sterilizer-loads/${load.id}`}>Load {load.id}</Link>
+            <TextLink to={`/sterilizer-loads/${load.id}`}>Load {load.id}</TextLink>
           </td>
           <td>{load.machineId}</td>
           <td>
             <StatusBadge status={load.status} />
           </td>
           <td>
-            <IndicatorBadge result={load.indicatorResult} />
+            <ResultBadge result={load.indicatorResult} />
           </td>
           <td>{formatTime(load.startedAt)}</td>
           <td>
             {load.recalledAt ? (
-              <Link to={`/sterilizer-loads/${load.id}/recall`}>Affected sets</Link>
+              <TextLink to={`/sterilizer-loads/${load.id}/recall`}>Affected sets</TextLink>
             ) : (
               '–'
             )}

@@ -1,1 +1,37 @@
 @import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+
+@theme {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #0b3d45;
+  --color-primary: #0f5560;
+  --color-mint: #8fd6d0;
+
+  --color-page: #f2f6f7;
+  --color-line: #cfdadd;
+  --color-ink: #14262b;
+  --color-muted: #4b6066;
+
+  --color-good: #dff2ee;
+  --color-on-good: #0b4a45;
+  --color-warning: #fdf0cf;
+  --color-on-warning: #4d3600;
+  --color-bad: #fbe1de;
+  --color-on-bad: #7d1510;
+  --color-recall: #a3211b;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* The normal focus colour cannot be seen on dark teal. */
+  .bg-brand :focus-visible {
+    outline-color: var(--color-mint);
+  }
+}

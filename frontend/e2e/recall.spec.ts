@@ -23,7 +23,7 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
 
   await test.step('a technician washes the set', async () => {
     await logIn(page, 'demo-technician')
-    await openPage(page, 'Washer loads')
+    await openPage(page, 'Washing')
     await page.getByLabel('Machine').selectOption('WD-DEMO-01')
     await createAndStartLoad(page)
     // The demo washer sends its record after a few seconds.
@@ -33,22 +33,22 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
   await test.step('the set passes inspection', async () => {
     await openPage(page, 'Inspection')
     await scan(page, 'Set to inspect')
-    await saveResult(page, 'Pass')
+    await saveResult(page, 'Passed')
     await expect(page.getByText('Passed. The set can go into a sterilizer load.')).toBeVisible()
   })
 
   await test.step('the set is sterilized', async () => {
-    await openPage(page, 'Sterilizer loads')
+    await openPage(page, 'Sterilizing')
     await page.getByLabel('Machine').selectOption('ST-DEMO-01')
     await createAndStartLoad(page)
-    await saveResult(page, 'Pass')
+    await saveResult(page, 'Passed')
     await expect(setRow(page)).toContainText('Storage')
     await expect(page.getByText('Only a supervisor can record the indicator result.')).toBeVisible()
   })
   const loadPage = page.url()
 
   await test.step('the set is issued before the indicator result is known', async () => {
-    await openPage(page, 'Issue to case')
+    await openPage(page, 'Issue')
     await scan(page, 'Set to issue')
     await page.getByLabel('Case reference').fill('CASE-0042')
     await page.getByRole('button', { name: 'Issue set' }).click()
@@ -59,7 +59,7 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
   await test.step('a supervisor records a failed indicator', async () => {
     await logIn(page, 'demo-supervisor')
     await page.goto(loadPage)
-    await saveResult(page, 'Fail')
+    await saveResult(page, 'Failed')
   })
 
   await test.step('the recall report shows the set and where it is now', async () => {
@@ -101,7 +101,7 @@ async function createAndStartLoad(page: Page) {
   await page.getByRole('button', { name: 'Start load' }).click()
 }
 
-async function saveResult(page: Page, result: 'Pass' | 'Fail') {
+async function saveResult(page: Page, result: 'Passed' | 'Failed') {
   await page.getByRole('radio', { name: result }).check()
   await page.getByRole('button', { name: 'Save result' }).click()
 }

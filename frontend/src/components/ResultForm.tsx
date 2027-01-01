@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Result } from '../api/types.ts'
+import { RESULT_LABELS } from '../labels.ts'
 import { Button, TextField } from './ui.tsx'
 
 /**
@@ -46,7 +47,7 @@ export function ResultForm({
               required
             />
             <span>
-              <strong>{option === 'PASS' ? 'Pass' : 'Fail'}</strong> – {options[option]}
+              <strong>{RESULT_LABELS[option]}</strong> – {options[option]}
             </span>
           </label>
         ))}
