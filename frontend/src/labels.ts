@@ -37,48 +37,16 @@ const FAULT_LABELS: Record<string, string> = {
   A0_NOT_REACHED: 'A0 value not reached',
 }
 
-const ACTION_LABELS: Record<string, string> = {
-  SET_REGISTERED: 'Registered',
-  SET_STATE_CHANGED: 'Moved',
-  SET_ADDED_TO_LOAD: 'Added to load',
-  SET_REMOVED_FROM_LOAD: 'Removed from load',
-  SET_INSPECTED: 'Inspected',
-  SET_ISSUED: 'Issued to case',
-  SET_RECALLED: 'Affected by a recall',
-}
-
 const VALUE_LABELS: Record<string, string> = { ...STATE_LABELS, ...RESULT_LABELS }
-
-const FIELD_LABELS: Record<string, string> = {
-  round: 'round',
-  affectedRound: 'affected round',
-  washerLoad: 'washer load',
-  sterilizerLoad: 'sterilizer load',
-  inspection: 'inspection',
-  indicator: 'indicator',
-  caseReference: 'case',
-  state: 'state',
-}
-
-export function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action
-}
 
 /** A newer washer can send codes that are not known here. They are shown as they are. */
 export function faultLabel(code: string): string {
   return FAULT_LABELS[code] ?? code
 }
 
-/** For example "state: Storage, round: 1". */
-export function describeValues(values: Record<string, unknown> | null): string {
-  return Object.entries(values ?? {})
-    .filter(([field]) => field in FIELD_LABELS)
-    .map(([field, value]) => `${FIELD_LABELS[field]}: ${valueLabel(String(value))}`)
-    .join(', ')
-}
-
-function valueLabel(value: string): string {
-  return VALUE_LABELS[value] ?? value
+/** For the values in the history, where the type of a value is not known. */
+export function valueLabel(value: unknown): string {
+  return VALUE_LABELS[String(value)] ?? String(value)
 }
 
 /** Messages of the server contain codes, for example "The set must be in STORAGE". */
@@ -88,8 +56,11 @@ export function withReadableCodes(message: string): string {
   )
 }
 
-/** For example "1 set is" or "2 sets are". */
+/** For example "1 set is", "2 sets are" or "No sets are". */
 export function plural(count: number, one: string, many: string): string {
+  if (count === 0) {
+    return `No ${many}`
+  }
   return `${count} ${count === 1 ? one : many}`
 }
 

@@ -200,3 +200,31 @@ test('shows unmatched records with readable results and fault codes', async () =
   expect(within(known).getByText('Door opened')).toBeDefined()
   expect(screen.getByText('NEW_CODE')).toBeDefined()
 })
+
+test('lists the sets that can be issued and warns about a pending indicator', async () => {
+  const stored = (barcode: string, sterilizerLoadId: number) => ({
+    barcode,
+    name: 'Basic set',
+    state: 'STORAGE',
+    version: 1,
+    rounds: [{ number: 1, sterilizerLoadId }],
+  })
+  const load = { machineId: 'ST-1', status: 'PASSED', recalledAt: null }
+  fakeBackend({
+    'GET /api/auth/me': technician,
+    'GET /api/sets': json([stored('SET-1', 1), stored('SET-2', 2), { ...usedSet, barcode: 'SET-3' }]),
+    'GET /api/sets/SET-1': json(stored('SET-1', 1)),
+    'GET /api/sets/SET-2': json(stored('SET-2', 2)),
+    'GET /api/sterilizer-loads': json([
+      { ...load, id: 1, indicatorResult: 'PASS' },
+      { ...load, id: 2, indicatorResult: 'PENDING' },
+    ]),
+  })
+  renderApp('/issue')
+
+  const warning = await screen.findByText('Warning: load 2 can still be recalled.')
+  expect(within(warning.closest('tr')!).getByRole('link', { name: 'SET-2' })).toBeDefined()
+  const passed = screen.getByRole('link', { name: 'SET-1' }).closest('tr')!
+  expect(passed.textContent).toBe('SET-1Basic setPassed')
+  expect(screen.queryByText('SET-3')).toBeNull()
+})
