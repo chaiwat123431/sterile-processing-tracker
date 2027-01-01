@@ -59,9 +59,18 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
     await page.getByRole('button', { name: 'Log out' }).click()
   })
 
-  await test.step('a supervisor records a failed indicator', async () => {
+  await test.step('scans into the reason field do not recall the load', async () => {
     await logIn(page, 'demo-supervisor')
     await page.goto(loadPage)
+    await scan(page, 'Reason')
+    await expect(page.getByRole('dialog')).toContainText(`Reason: ${barcode}`)
+    await page.keyboard.type(barcode)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.getByText('This load was recalled')).toBeHidden()
+  })
+
+  await test.step('a supervisor records a failed indicator', async () => {
     await saveResult(page, 'Failed')
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('This will open a recall of sterilizer load')

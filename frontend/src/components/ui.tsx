@@ -1,5 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { TONES, type Tone } from '../tones.ts'
 
 export function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -134,16 +135,6 @@ export function Table({
     </div>
   )
 }
-
-const TONES = {
-  neutral: 'border border-line bg-page text-ink',
-  info: 'border border-transparent bg-line text-ink',
-  good: 'border border-transparent bg-good text-on-good',
-  warning: 'border border-transparent bg-warning text-on-warning',
-  bad: 'border border-transparent bg-bad text-on-bad',
-}
-
-export type Tone = keyof typeof TONES
 
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
