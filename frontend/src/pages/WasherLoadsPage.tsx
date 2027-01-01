@@ -1,9 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Fragment, useState } from 'react'
+import { post } from '../api/client.ts'
 import { unmatchedRecordsQuery, washerLoadsQuery } from '../api/queries.ts'
+import { useIsSupervisor } from '../api/session.ts'
+import type { Review } from '../api/types.ts'
 import { ResultBadge, StatusBadge } from '../components/badges.tsx'
-import { QueryResult } from '../components/errors.tsx'
+import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { NewLoadForm } from '../components/NewLoadForm.tsx'
-import { Card, Page, Table, TextLink } from '../components/ui.tsx'
+import { ReasonForm } from '../components/ReasonForm.tsx'
+import { Badge, Button, Card, Page, Table, TextLink } from '../components/ui.tsx'
 import { faultLabel, formatTime } from '../labels.ts'
 
 export function WasherLoadsPage() {
@@ -39,12 +44,21 @@ export function WasherLoadsPage() {
 
 function UnmatchedRecords() {
   const records = useQuery(unmatchedRecordsQuery)
+  const isSupervisor = useIsSupervisor()
+  const [selected, setSelected] = useState<string | null>(null)
+  const review = useMutation({
+    mutationFn: ({ cycleId, reason }: { cycleId: string; reason: string }) =>
+      post(`/api/cycle-records/${encodeURIComponent(cycleId)}/review`, { reason }),
+    onSuccess: () => setSelected(null),
+  })
+
   return (
     <Card title="Unmatched cycle records">
       <p>
         These records fit no started load, so they moved no sets. If a load is still waiting for
-        its record, abort it and wash the sets again.
+        its record, abort it and wash the sets again. A supervisor marks each record as reviewed.
       </p>
+      <ChangeError error={review.error} />
       <QueryResult query={records}>
         {(all) =>
           all.length === 0 ? (
@@ -52,23 +66,69 @@ function UnmatchedRecords() {
           ) : (
             <Table
               label="Unmatched cycle records"
-              columns={['Cycle', 'Cycle started', 'Received', 'Result', 'Fault']}
+              columns={['Cycle', 'Cycle started', 'Received', 'Result', 'Review']}
             >
               {all.map((record) => (
-                <tr key={record.cycleId}>
-                  <td>{record.cycleId}</td>
-                  <td>{formatTime(record.cycleStartedAt)}</td>
-                  <td>{formatTime(record.receivedAt)}</td>
-                  <td>
-                    <ResultBadge result={record.result} />
-                  </td>
-                  <td>{record.faultCode ? faultLabel(record.faultCode) : '–'}</td>
-                </tr>
+                <Fragment key={record.cycleId}>
+                  <tr>
+                    <td>{record.cycleId}</td>
+                    <td>{formatTime(record.cycleStartedAt)}</td>
+                    <td>{formatTime(record.receivedAt)}</td>
+                    <td>
+                      <ResultBadge result={record.result} />
+                      {record.faultCode && (
+                        <span className="block text-sm">{faultLabel(record.faultCode)}</span>
+                      )}
+                    </td>
+                    <td>
+                      {record.review ? (
+                        <ReviewText review={record.review} />
+                      ) : isSupervisor ? (
+                        <Button
+                          variant="secondary"
+                          aria-label={`Review ${record.cycleId}`}
+                          aria-expanded={selected === record.cycleId}
+                          onClick={() => setSelected(record.cycleId)}
+                        >
+                          Review
+                        </Button>
+                      ) : (
+                        <Badge tone="warning">Not reviewed</Badge>
+                      )}
+                    </td>
+                  </tr>
+                  {selected === record.cycleId && !record.review && (
+                    <tr>
+                      <td colSpan={5}>
+                        <ReasonForm
+                          button="Mark as reviewed"
+                          hint="What was the cause? The review moves no sets and cannot be undone."
+                          autoFocus
+                          isPending={review.isPending}
+                          error={review.error}
+                          onSubmit={(reason) => review.mutate({ cycleId: record.cycleId, reason })}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
             </Table>
           )
         }
       </QueryResult>
     </Card>
+  )
+}
+
+function ReviewText({ review }: { review: Review }) {
+  return (
+    <div className="max-w-64 text-sm wrap-break-word">
+      <Badge tone="neutral">Reviewed</Badge>
+      <p>Reason: {review.reason}</p>
+      <p className="text-muted">
+        {review.reviewedBy}, {formatTime(review.reviewedAt)}
+      </p>
+    </div>
   )
 }

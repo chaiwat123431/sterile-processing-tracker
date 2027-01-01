@@ -117,7 +117,8 @@ export function Table({
   children: ReactNode
 }) {
   return (
-    <div className="overflow-x-auto">
+    // The extra space keeps the focus outline from being cut off.
+    <div className="-mx-1.5 overflow-x-auto px-1.5">
       <table aria-label={label} className="w-full text-left">
         <thead className="border-b border-line text-sm text-muted">
           <tr>

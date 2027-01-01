@@ -9,12 +9,14 @@ import { Button, TextField } from './ui.tsx'
 export function ReasonForm({
   button,
   hint,
+  autoFocus,
   isPending,
   error,
   onSubmit,
 }: {
   button: string
   hint: string
+  autoFocus?: boolean
   isPending: boolean
   error: Error | null
   onSubmit: (reason: string) => void
@@ -30,6 +32,7 @@ export function ReasonForm({
         label="Reason"
         name="reason"
         hint={hint}
+        autoFocus={autoFocus}
         error={fieldError(error, 'reason')}
         required
         maxLength={500}

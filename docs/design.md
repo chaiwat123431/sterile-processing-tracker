@@ -67,6 +67,7 @@ erDiagram
     REPROCESSING_ROUND ||--o| RECALLED_SET : "was recalled as"
     APP_USER |o--o{ AUDIT_EVENT : "causes"
     MACHINE |o--o{ AUDIT_EVENT : "causes"
+    APP_USER |o--o{ CYCLE_RECORD : "reviews"
 
     INSTRUMENT_SET {
         bigint id PK
@@ -107,6 +108,9 @@ erDiagram
         string result
         jsonb content "parsed record, not raw text"
         timestamp received_at
+        timestamp reviewed_at "nullable, only when unmatched"
+        bigint reviewed_by_id FK "nullable"
+        string review_reason "nullable"
     }
     STERILIZER_LOAD {
         bigint id PK
@@ -499,6 +503,21 @@ says nothing about the follow-up of a case where a set was used.
 new recall would be easy to miss. Also rejected: a button to close a recall. It needs
 a new endpoint and a rule about who may close it.
 
+### DR-029: A review closes an unmatched record but proves nothing
+
+Unmatched records are never matched later (DR-005), so without a review they would
+need attention forever. A supervisor marks a record as reviewed and gives a reason. Who,
+when and why are stored on the record, and the audit event is written in the same
+transaction. The record is not deleted, and no load or set changes: the sets still have
+to be washed again.
+
+A record is reviewed once and the review is final. The record is locked while it is
+reviewed, so of two supervisors at the same moment the second gets 409 and sees the
+first review. The database refuses an incomplete review and a review of a matched record.
+
+**Rejected:** deleting the record. It is evidence that a cycle took place. Also rejected:
+hiding it after some days, because nobody would have to look at it.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -536,4 +555,8 @@ option that is safest for a set: when in doubt, it is reprocessed.
 - Machines can only be registered through the API, there is no screen for it yet.
 - The backend does not serve the built frontend yet (DR-016). During development
   the Vite server passes `/api` on to the backend, which also gives one origin.
+- The Overview, Inspection and Issue pages send one request for each set in
+  INSPECTION or STORAGE, and the Overview one for each recalled load, because the lists
+  do not contain these details. With many sets this is slow. An endpoint with a summary
+  would solve it.
 - Sessions are kept in memory, so a restart logs everyone out.

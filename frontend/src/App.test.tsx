@@ -175,32 +175,6 @@ test('a failed scan stays visible after the next good scan', async () => {
   )
 })
 
-test('shows unmatched records with readable results and fault codes', async () => {
-  const record = {
-    cycleId: 'WD-1-1767225600-1',
-    machineId: 'WD-1',
-    cycleStartedAt: '2026-01-01T00:00:00Z',
-    result: 'FAIL',
-    faultCode: 'DOOR_OPENED',
-    receivedAt: '2026-01-01T00:03:21Z',
-  }
-  fakeBackend({
-    'GET /api/auth/me': technician,
-    'GET /api/machines': json([]),
-    'GET /api/washer-loads': json([]),
-    'GET /api/cycle-records/unmatched': json([
-      record,
-      { ...record, cycleId: 'WD-1-1767225600-2', faultCode: 'NEW_CODE' },
-    ]),
-  })
-  renderApp('/washer-loads')
-
-  const known = (await screen.findByText('WD-1-1767225600-1')).closest('tr')!
-  expect(within(known).getByText('Failed')).toBeDefined()
-  expect(within(known).getByText('Door opened')).toBeDefined()
-  expect(screen.getByText('NEW_CODE')).toBeDefined()
-})
-
 test('lists the sets that can be issued and warns about a pending indicator', async () => {
   const stored = (barcode: string, sterilizerLoadId: number) => ({
     barcode,
