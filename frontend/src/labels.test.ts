@@ -1,13 +1,16 @@
 import { expect, test } from 'vitest'
-import { describeValues, faultLabel, withReadableCodes } from './labels.ts'
+import { faultLabel, plural, withReadableCodes } from './labels.ts'
 
 test('shows readable fault codes and keeps unknown ones', () => {
   expect(faultLabel('DOOR_OPENED')).toBe('Door opened')
   expect(faultLabel('PUMP_BLOCKED')).toBe('PUMP_BLOCKED')
 })
 
-test('uses the same words for results in the history', () => {
-  expect(describeValues({ round: 1, inspection: 'PASS' })).toBe('round: 1, inspection: Passed')
+test('handles singular, plural and zero', () => {
+  const sentence = (count: number) => plural(count, 'set is in use now', 'sets are in use now')
+  expect(sentence(0)).toBe('No sets are in use now')
+  expect(sentence(1)).toBe('1 set is in use now')
+  expect(sentence(2)).toBe('2 sets are in use now')
 })
 
 test('replaces known codes in messages of the server', () => {

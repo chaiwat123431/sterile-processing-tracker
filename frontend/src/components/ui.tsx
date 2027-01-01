@@ -11,7 +11,7 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   )
 }
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title: string; children?: ReactNode }) {
   const id = useId()
   return (
     <section
@@ -38,6 +38,7 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
 const BUTTON_STYLES = {
   primary: 'bg-primary text-white hover:bg-brand',
   secondary: 'border border-muted bg-white text-ink hover:bg-page',
+  danger: 'bg-recall text-white hover:bg-on-bad',
 }
 
 export function Button({

@@ -3,12 +3,13 @@ import { useParams } from 'react-router'
 import { post } from '../api/client.ts'
 import { historyQuery, setPath, setQuery } from '../api/queries.ts'
 import { useIsSupervisor } from '../api/session.ts'
-import type { Round, SetDetails } from '../api/types.ts'
+import type { HistoryEvent, Round, SetDetails } from '../api/types.ts'
 import { ResultBadge, StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { ReasonForm } from '../components/ReasonForm.tsx'
 import { Button, Card, Page, Table, TextLink } from '../components/ui.tsx'
-import { actionLabel, describeValues, formatTime } from '../labels.ts'
+import { describeEvent } from '../history.ts'
+import { formatTime } from '../labels.ts'
 
 export function SetPage() {
   const { barcode = '' } = useParams()
@@ -138,21 +139,33 @@ function History({ barcode }: { barcode: string }) {
     <Card title="History">
       <QueryResult query={history}>
         {(events) => (
-          <Table label="History" columns={['When', 'Who', 'What', 'Before', 'After', 'Reason']}>
+          <ol className="ml-1.5 border-l-2 border-line">
             {/* Events are never changed or removed, so the index is a stable key. */}
             {events.map((event, index) => (
-              <tr key={index} className="align-top">
-                <td className="whitespace-nowrap">{formatTime(event.occurredAt)}</td>
-                <td>{event.user ?? event.machine}</td>
-                <td>{actionLabel(event.action)}</td>
-                <td>{describeValues(event.before)}</td>
-                <td>{describeValues(event.after)}</td>
-                <td>{event.reason}</td>
-              </tr>
+              <TimelineEntry key={index} event={event} />
             ))}
-          </Table>
+          </ol>
         )}
       </QueryResult>
     </Card>
+  )
+}
+
+function TimelineEntry({ event }: { event: HistoryEvent }) {
+  const { title, details } = describeEvent(event)
+  return (
+    <li className="relative pb-6 pl-6 last:pb-0">
+      <span
+        aria-hidden="true"
+        className="absolute top-1.5 -left-[7px] size-3 rounded-full bg-primary"
+      />
+      <p className="font-medium">{title}</p>
+      <p className="text-sm text-muted">
+        <time dateTime={event.occurredAt}>{formatTime(event.occurredAt)}</time>, by{' '}
+        {event.user ?? `machine ${event.machine}`}
+      </p>
+      <p className="text-sm">{details.join(' · ')}</p>
+      {event.reason && <p className="text-sm">Reason: {event.reason}</p>}
+    </li>
   )
 }

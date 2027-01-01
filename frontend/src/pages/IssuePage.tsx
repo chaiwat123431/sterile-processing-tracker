@@ -6,6 +6,7 @@ import { setPath, setQuery, sterilizerLoadQuery } from '../api/queries.ts'
 import type { IssueResult, SetDetails } from '../api/types.ts'
 import { ResultBadge, StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
+import { ReadySets } from '../components/ReadySets.tsx'
 import { ScanForm } from '../components/ScanForm.tsx'
 import { Button, Card, Notice, Page, TextField } from '../components/ui.tsx'
 import { fieldError } from '../errorMessages.ts'
@@ -22,6 +23,7 @@ export function IssuePage() {
         onScan={(scanned) => setSearch({ barcode: scanned })}
       />
       {barcode && <Issue key={barcode} barcode={barcode} />}
+      <ReadySets />
     </Page>
   )
 }

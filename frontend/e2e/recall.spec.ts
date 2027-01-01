@@ -51,6 +51,7 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
 
   await test.step('the set is issued before the indicator result is known', async () => {
     await openPage(page, 'Issue')
+    await expect(setRow(page)).toContainText('can still be recalled')
     await scan(page, 'Set to issue')
     await page.getByLabel('Case reference').fill('CASE-0042')
     await page.getByRole('button', { name: 'Issue set' }).click()
@@ -62,19 +63,29 @@ test('a failed indicator recalls the load and shows the set that is in use', asy
     await logIn(page, 'demo-supervisor')
     await page.goto(loadPage)
     await saveResult(page, 'Failed')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('This will open a recall of sterilizer load')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Save result' }).click()
+    await dialog.getByRole('button', { name: 'Record and recall load' }).click()
   })
 
   await test.step('the recall report shows the set and where it is now', async () => {
     await expect(page.getByRole('heading', { name: /^Recall of sterilizer load/ })).toBeVisible()
-    await expect(page.getByText('Biological indicator failed')).toBeVisible()
-    await expect(setRow(page)).toContainText('In use now')
-    await expect(setRow(page)).toContainText('CASE-0042')
+    await expect(page.getByText('Reason: Biological indicator failed')).toBeVisible()
+    const inUse = page.getByRole('region', { name: '1 set is in use now' })
+    await expect(inUse).toContainText('CASE-0042')
 
-    await setRow(page).getByRole('link').click()
+    await inUse.getByRole('link', { name: barcode }).click()
+    await expect(page.getByText('Issued to CASE-0042')).toBeVisible()
     await page.getByRole('button', { name: 'Return after use to decontamination' }).click()
     await expect(page.getByText('Scan this set into a washer load.')).toBeVisible()
     await page.goBack()
-    await expect(setRow(page)).toContainText('Used and returned')
+    await expect(page.getByRole('heading', { name: 'No sets are in use now' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '1 set was used and returned' })).toBeVisible()
     await expect(setRow(page)).toContainText('Decontamination')
   })
 })

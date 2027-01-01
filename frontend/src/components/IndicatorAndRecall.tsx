@@ -1,8 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { post } from '../api/client.ts'
 import { useIsSupervisor } from '../api/session.ts'
 import type { Result, SterilizerLoad } from '../api/types.ts'
+import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { ChangeError } from './errors.tsx'
 import { ReasonForm } from './ReasonForm.tsx'
 import { ResultForm } from './ResultForm.tsx'
@@ -14,6 +16,7 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
   const navigate = useNavigate()
   const reportPath = `/sterilizer-loads/${load.id}/recall`
   const isRecalled = load.recalledAt !== null
+  const [isConfirming, setIsConfirming] = useState(false)
 
   const recordIndicator = useMutation({
     mutationFn: (result: Result) => post(`${apiPath}/indicator-result`, { result }),
@@ -43,12 +46,32 @@ export function IndicatorAndRecall({ load, apiPath }: { load: SterilizerLoad; ap
               }
               options={indicatorOptions(load)}
               isPending={recordIndicator.isPending}
-              onSubmit={(result) => recordIndicator.mutate(result)}
+              onSubmit={(result) =>
+                result === 'FAIL' ? setIsConfirming(true) : recordIndicator.mutate(result)
+              }
             />
           ) : (
             <p>Only a supervisor can record the indicator result.</p>
           )}
         </Card>
+      )}
+      {isConfirming && (
+        <ConfirmDialog
+          title={`Record a failed indicator for load ${load.id}?`}
+          confirm={isRecalled ? 'Record failed result' : 'Record and recall load'}
+          onConfirm={() => recordIndicator.mutate('FAIL')}
+          onClose={() => setIsConfirming(false)}
+        >
+          {isRecalled ? (
+            <p>Load {load.id} is already recalled, so this does not open a second recall.</p>
+          ) : (
+            <p>
+              This will open a recall of sterilizer load {load.id} on {load.machineId}. Its sets in
+              storage go to quarantine.
+            </p>
+          )}
+          <p>This cannot be undone.</p>
+        </ConfirmDialog>
       )}
       {isSupervisor && !isRecalled && (
         <Card title="Recall this load">
