@@ -1,7 +1,7 @@
 # Sterile Processing Tracker
 
 ## Context
-I'm Chai, a computer science student. I'm building this portfolio project to
+I'm Chai, a computer science student. I'm building this project to
 learn traceability in sterile processing. I must be able to explain every
 design decision myself. Keep the code clean, readable and not over-engineered.
 
@@ -65,6 +65,5 @@ DECONTAMINATION.
 
 ## Working rules
 - Everything in the repo is in English.
-- Never mention a company or job posting in code, docs, commits or PRs.
 - Never commit secrets. Mark values we chose ourselves as assumptions.
 - Comments must be natural and rare: explain why, not what.
