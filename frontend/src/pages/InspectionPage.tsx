@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { post } from '../api/client.ts'
 import { setPath, setQuery, setsQuery } from '../api/queries.ts'
 import type { Result, SetDetails } from '../api/types.ts'
@@ -7,7 +7,7 @@ import { StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { ResultForm } from '../components/ResultForm.tsx'
 import { ScanForm } from '../components/ScanForm.tsx'
-import { Badge, Card, Notice, Page, Table } from '../components/ui.tsx'
+import { Badge, Card, Notice, Page, Table, TextLink } from '../components/ui.tsx'
 
 export function InspectionPage() {
   const [search, setSearch] = useSearchParams()
@@ -34,7 +34,7 @@ export function InspectionPage() {
                 {waiting.map((set) => (
                   <tr key={set.barcode}>
                     <td>
-                      <Link to={`?barcode=${encodeURIComponent(set.barcode)}`}>{set.barcode}</Link>
+                      <TextLink to={`?barcode=${encodeURIComponent(set.barcode)}`}>{set.barcode}</TextLink>
                     </td>
                     <td>{set.name}</td>
                     <td>
@@ -91,7 +91,7 @@ function Inspection({ barcode }: { barcode: string }) {
               )}
               {details.state === 'INSPECTION' && currentRound(details)?.sterilizerLoadId == null ? (
                 <ResultForm
-                  // Without a new form, "Pass" would stay selected after it was saved.
+                  // Without a new form, "Passed" would stay selected after it was saved.
                   key={String(passed)}
                   legend={passed ? 'Correct the result' : 'Result of the inspection'}
                   options={

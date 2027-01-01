@@ -18,10 +18,23 @@ export const STATUS_LABELS: Record<LoadStatus, string> = {
   ABORTED: 'Aborted',
 }
 
-export const INDICATOR_LABELS: Record<IndicatorResult, string> = {
+export const RESULT_LABELS: Record<IndicatorResult, string> = {
   PENDING: 'Pending',
   PASS: 'Passed',
   FAIL: 'Failed',
+}
+
+/** The fault codes in the cycle record format of the washer. */
+const FAULT_LABELS: Record<string, string> = {
+  EMERGENCY_STOP: 'Emergency stop',
+  DOOR_OPENED: 'Door opened',
+  CONTROL_LOOP_STALL: 'Controller paused too long',
+  SENSOR_INVALID: 'Invalid sensor reading',
+  SENSOR_DISAGREEMENT: 'Sensors disagree',
+  TEMP_OUT_OF_RANGE: 'Temperature out of range',
+  LOW_WATER_LEVEL: 'Low water level',
+  HEATER_TIMEOUT: 'Temperature not reached in time',
+  A0_NOT_REACHED: 'A0 value not reached',
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -33,6 +46,8 @@ const ACTION_LABELS: Record<string, string> = {
   SET_ISSUED: 'Issued to case',
   SET_RECALLED: 'Affected by a recall',
 }
+
+const VALUE_LABELS: Record<string, string> = { ...STATE_LABELS, ...RESULT_LABELS }
 
 const FIELD_LABELS: Record<string, string> = {
   round: 'round',
@@ -49,16 +64,28 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action
 }
 
+/** A newer washer can send codes that are not known here. They are shown as they are. */
+export function faultLabel(code: string): string {
+  return FAULT_LABELS[code] ?? code
+}
+
 /** For example "state: Storage, round: 1". */
 export function describeValues(values: Record<string, unknown> | null): string {
   return Object.entries(values ?? {})
     .filter(([field]) => field in FIELD_LABELS)
-    .map(([field, value]) => `${FIELD_LABELS[field]}: ${stateLabel(String(value))}`)
+    .map(([field, value]) => `${FIELD_LABELS[field]}: ${valueLabel(String(value))}`)
     .join(', ')
 }
 
-function stateLabel(value: string): string {
-  return STATE_LABELS[value as SetState] ?? value
+function valueLabel(value: string): string {
+  return VALUE_LABELS[value] ?? value
+}
+
+/** Messages of the server contain codes, for example "The set must be in STORAGE". */
+export function withReadableCodes(message: string): string {
+  return message.replace(/\b[A-Z_]+\b/g, (word) =>
+    word in VALUE_LABELS ? `“${VALUE_LABELS[word]}”` : word,
+  )
 }
 
 const dateTime = new Intl.DateTimeFormat('en-GB', {

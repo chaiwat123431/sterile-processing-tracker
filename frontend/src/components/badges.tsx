@@ -1,5 +1,5 @@
 import type { IndicatorResult, LoadStatus, SetState } from '../api/types.ts'
-import { INDICATOR_LABELS, STATE_LABELS, STATUS_LABELS } from '../labels.ts'
+import { RESULT_LABELS, STATE_LABELS, STATUS_LABELS } from '../labels.ts'
 import { Badge, type Tone } from './ui.tsx'
 
 const STATE_TONES: Record<SetState, Tone> = {
@@ -20,7 +20,7 @@ const STATUS_TONES: Record<LoadStatus, Tone> = {
   ABORTED: 'bad',
 }
 
-const INDICATOR_TONES: Record<IndicatorResult, Tone> = {
+const RESULT_TONES: Record<IndicatorResult, Tone> = {
   PENDING: 'warning',
   PASS: 'good',
   FAIL: 'bad',
@@ -34,6 +34,7 @@ export function StatusBadge({ status }: { status: LoadStatus }) {
   return <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>
 }
 
-export function IndicatorBadge({ result }: { result: IndicatorResult | null }) {
-  return result ? <Badge tone={INDICATOR_TONES[result]}>{INDICATOR_LABELS[result]}</Badge> : '–'
+/** For inspections, washer cycles and indicators. */
+export function ResultBadge({ result }: { result: IndicatorResult | null }) {
+  return result ? <Badge tone={RESULT_TONES[result]}>{RESULT_LABELS[result]}</Badge> : '–'
 }

@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router'
 import { unmatchedRecordsQuery, washerLoadsQuery } from '../api/queries.ts'
-import { StatusBadge } from '../components/badges.tsx'
+import { ResultBadge, StatusBadge } from '../components/badges.tsx'
 import { QueryResult } from '../components/errors.tsx'
 import { NewLoadForm } from '../components/NewLoadForm.tsx'
-import { Card, Page, Table } from '../components/ui.tsx'
-import { formatTime } from '../labels.ts'
+import { Card, Page, Table, TextLink } from '../components/ui.tsx'
+import { faultLabel, formatTime } from '../labels.ts'
 
 export function WasherLoadsPage() {
   const loads = useQuery(washerLoadsQuery)
@@ -20,7 +19,7 @@ export function WasherLoadsPage() {
               {all.map((load) => (
                 <tr key={load.id}>
                   <td>
-                    <Link to={`/washer-loads/${load.id}`}>Load {load.id}</Link>
+                    <TextLink to={`/washer-loads/${load.id}`}>Load {load.id}</TextLink>
                   </td>
                   <td>{load.machineId}</td>
                   <td>
@@ -60,8 +59,10 @@ function UnmatchedRecords() {
                   <td>{record.cycleId}</td>
                   <td>{formatTime(record.cycleStartedAt)}</td>
                   <td>{formatTime(record.receivedAt)}</td>
-                  <td>{record.result}</td>
-                  <td>{record.faultCode ?? '–'}</td>
+                  <td>
+                    <ResultBadge result={record.result} />
+                  </td>
+                  <td>{record.faultCode ? faultLabel(record.faultCode) : '–'}</td>
                 </tr>
               ))}
             </Table>

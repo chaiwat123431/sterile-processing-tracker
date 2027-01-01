@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { post } from '../api/client.ts'
 import { sterilizerLoadQuery } from '../api/queries.ts'
 import type { Result } from '../api/types.ts'
-import { IndicatorBadge, StatusBadge } from '../components/badges.tsx'
+import { ResultBadge, StatusBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { IndicatorAndRecall } from '../components/IndicatorAndRecall.tsx'
 import { LoadContent } from '../components/LoadContent.tsx'
@@ -30,7 +30,7 @@ export function SterilizerLoadPage() {
                 Cycle: <StatusBadge status={details.status} />
               </span>
               <span>
-                Indicator: <IndicatorBadge result={details.indicatorResult} />
+                Indicator: <ResultBadge result={details.indicatorResult} />
               </span>
               {details.recalledAt && <Badge tone="bad">Recalled</Badge>}
               {details.startedAt && <span>Started {formatTime(details.startedAt)}</span>}

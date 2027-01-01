@@ -26,7 +26,7 @@ export function QueryResult<T>({
 
 export function ErrorBox({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className="rounded-md border border-red-700 bg-red-50 p-3 text-red-950">
+    <div role="alert" className="rounded-md border border-recall bg-bad p-3 text-on-bad">
       {children}
     </div>
   )

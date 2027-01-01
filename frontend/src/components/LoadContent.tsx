@@ -1,13 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { post, remove } from '../api/client.ts'
 import type { Load, WithSets } from '../api/types.ts'
 import { describeChangeError } from '../errorMessages.ts'
 import { StateBadge } from './badges.tsx'
 import { ChangeError, ErrorBox } from './errors.tsx'
 import { ScanForm } from './ScanForm.tsx'
-import { Button, Card, Table } from './ui.tsx'
+import { Button, Card, Table, TextLink } from './ui.tsx'
 
 interface FailedScan {
   barcode: string
@@ -84,7 +83,7 @@ export function LoadContent({
           {load.sets.map((set) => (
             <tr key={set.barcode}>
               <td>
-                <Link to={`/sets/${set.barcode}`}>{set.barcode}</Link>
+                <TextLink to={`/sets/${set.barcode}`}>{set.barcode}</TextLink>
               </td>
               <td>{set.name}</td>
               <td>

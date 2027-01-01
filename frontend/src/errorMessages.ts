@@ -1,4 +1,5 @@
 import { ApiError, ConnectionError } from './api/client.ts'
+import { withReadableCodes } from './labels.ts'
 
 export function describeChangeError(error: Error): string {
   if (error instanceof ConnectionError) {
@@ -15,9 +16,9 @@ export function describeChangeError(error: Error): string {
     case 'BAD_REQUEST':
       return Object.keys(error.fieldErrors).length > 0
         ? 'Some input is not valid. Correct the marked fields.'
-        : error.message
+        : withReadableCodes(error.message)
     default:
-      return error.message
+      return withReadableCodes(error.message)
   }
 }
 

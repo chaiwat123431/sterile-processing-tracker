@@ -1,13 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { post } from '../api/client.ts'
 import { historyQuery, setPath, setQuery } from '../api/queries.ts'
 import { useIsSupervisor } from '../api/session.ts'
 import type { Round, SetDetails } from '../api/types.ts'
-import { StateBadge } from '../components/badges.tsx'
+import { ResultBadge, StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { ReasonForm } from '../components/ReasonForm.tsx'
-import { Button, Card, Page, Table } from '../components/ui.tsx'
+import { Button, Card, Page, Table, TextLink } from '../components/ui.tsx'
 import { actionLabel, describeValues, formatTime } from '../labels.ts'
 
 export function SetPage() {
@@ -99,14 +99,6 @@ function NextStep({ set }: { set: SetDetails }) {
   )
 }
 
-function TextLink({ to, children }: { to: string; children: string }) {
-  return (
-    <Link to={to} className="font-medium text-teal-900 underline">
-      {children}
-    </Link>
-  )
-}
-
 function Rounds({ rounds }: { rounds: Round[] }) {
   return (
     <Card title="Reprocessing rounds">
@@ -121,7 +113,9 @@ function Rounds({ rounds }: { rounds: Round[] }) {
             <td>
               <LoadLink path="/washer-loads" id={round.washerLoadId} />
             </td>
-            <td>{round.inspectionResult ?? '–'}</td>
+            <td>
+              <ResultBadge result={round.inspectionResult} />
+            </td>
             <td>
               <LoadLink path="/sterilizer-loads" id={round.sterilizerLoadId} />
             </td>
@@ -135,7 +129,7 @@ function Rounds({ rounds }: { rounds: Round[] }) {
 }
 
 function LoadLink({ path, id }: { path: string; id: number | null }) {
-  return id === null ? '–' : <Link to={`${path}/${id}`}>Load {id}</Link>
+  return id === null ? '–' : <TextLink to={`${path}/${id}`}>Load {id}</TextLink>
 }
 
 function History({ barcode }: { barcode: string }) {

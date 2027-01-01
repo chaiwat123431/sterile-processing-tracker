@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { post } from '../api/client.ts'
 import { setsQuery } from '../api/queries.ts'
 import { useIsSupervisor } from '../api/session.ts'
@@ -8,7 +8,16 @@ import type { SetDetails, SetState } from '../api/types.ts'
 import { StateBadge } from '../components/badges.tsx'
 import { ChangeError, QueryResult } from '../components/errors.tsx'
 import { ScanForm } from '../components/ScanForm.tsx'
-import { Button, Card, Notice, Page, SelectField, Table, TextField } from '../components/ui.tsx'
+import {
+  Button,
+  Card,
+  Notice,
+  Page,
+  SelectField,
+  Table,
+  TextField,
+  TextLink,
+} from '../components/ui.tsx'
 import { fieldError } from '../errorMessages.ts'
 import { STATE_LABELS } from '../labels.ts'
 
@@ -48,7 +57,7 @@ export function SetsPage() {
                 {shown.map((set) => (
                   <tr key={set.barcode}>
                     <td>
-                      <Link to={`/sets/${set.barcode}`}>{set.barcode}</Link>
+                      <TextLink to={`/sets/${set.barcode}`}>{set.barcode}</TextLink>
                     </td>
                     <td>{set.name}</td>
                     <td>

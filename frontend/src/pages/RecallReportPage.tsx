@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { recallQuery } from '../api/queries.ts'
 import type { Position, RecallCategory, RecallReport } from '../api/types.ts'
-import { IndicatorBadge, StateBadge } from '../components/badges.tsx'
+import { ResultBadge, StateBadge } from '../components/badges.tsx'
 import { QueryResult } from '../components/errors.tsx'
 import { SterilizerLoadTable } from '../components/SterilizerLoadTable.tsx'
-import { Badge, Card, Page, Table, type Tone } from '../components/ui.tsx'
+import { Badge, Card, Page, Table, TextLink, type Tone } from '../components/ui.tsx'
 import { formatTime } from '../labels.ts'
 
 const CATEGORIES: Record<RecallCategory, { label: string; tone: Tone }> = {
@@ -45,17 +45,12 @@ function Summary({ report }: { report: RecallReport }) {
         <dd>{formatTime(report.recalledAt)}</dd>
         <dt>Load</dt>
         <dd>
-          <Link
-            to={`/sterilizer-loads/${report.loadId}`}
-            className="font-medium text-teal-900 underline"
-          >
-            Load {report.loadId}
-          </Link>{' '}
+          <TextLink to={`/sterilizer-loads/${report.loadId}`}>Load {report.loadId}</TextLink>{' '}
           on {report.machineId}, started {formatTime(report.startedAt)}
         </dd>
         <dt>Indicator</dt>
         <dd>
-          <IndicatorBadge result={report.indicatorResult} />
+          <ResultBadge result={report.indicatorResult} />
         </dd>
       </dl>
       <ul aria-label="Number of sets" className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -70,7 +65,7 @@ function Summary({ report }: { report: RecallReport }) {
 
 function Count({ category, count }: { category: RecallCategory; count: number }) {
   return (
-    <li className="rounded-md border border-slate-300 p-3">
+    <li className="rounded-md border border-line p-3">
       <span className="block text-2xl font-semibold">{count}</span>
       {CATEGORIES[category].label}
     </li>
@@ -88,7 +83,7 @@ function AffectedSets({ report }: { report: RecallReport }) {
         {report.sets.map((set) => (
           <tr key={set.barcode}>
             <td>
-              <Link to={`/sets/${set.barcode}`}>{set.barcode}</Link>
+              <TextLink to={`/sets/${set.barcode}`}>{set.barcode}</TextLink>
               <span className="block text-sm">{set.name}</span>
             </td>
             <td>

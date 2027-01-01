@@ -82,3 +82,14 @@ test('a passed indicator can only be corrected to failed', async () => {
   expect(await screen.findByRole('radio', { name: /Fail/ })).toBeDefined()
   expect(screen.queryByRole('radio', { name: /Pass/ })).toBeNull()
 })
+
+test('the menu marks a recall report as part of the recalls', async () => {
+  fakeBackend({
+    'GET /api/auth/me': technician,
+    'GET /api/sterilizer-loads/3/recall': json(report),
+  })
+  renderApp('/sterilizer-loads/3/recall')
+
+  const menu = await screen.findByRole('navigation', { name: 'Main' })
+  expect(within(menu).getByRole('link', { current: 'page' }).textContent).toBe('Recalls')
+})
