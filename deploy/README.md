@@ -201,7 +201,9 @@ cp ~/Caddyfile.before-steril deploy/vps/Caddyfile
 cp ~/docker-compose.prod.yml.before-steril docker-compose.prod.yml
 ```
 
-If the terminal was closed, set `CADDY` again first. Then revert the pull request in the
+If the terminal was closed, set `CADDY` again first. If the two files were changed after
+the backup, do not copy the backups back. Remove only the lines of this step instead, and
+reload Caddy with the edited file. Then revert the pull request in the
 other repository.
 
 ## 7. Verify
@@ -250,7 +252,7 @@ is fixed in the script, so it cannot reach the database of another project.
 
 ```sh
 cd /opt/steril-demo
-grep IMAGE_TAG .env                         # write down the old value for a rollback
+sed -n 's/^IMAGE_TAG=//p' .env > previous-image-tag      # for a rollback
 nano .env                                   # set the new IMAGE_TAG
 docker compose pull && docker compose up -d --wait
 ```
@@ -261,7 +263,7 @@ project.
 
 ## Roll back
 
-Put the old `IMAGE_TAG` back into `.env` and run
+Put the value from `previous-image-tag` back into `.env` as `IMAGE_TAG` and run
 `docker compose pull && docker compose up -d --wait`. If the backend does not become
 healthy, the newer version has changed the tables. Then run `./reset-demo.sh`, which
 creates them again for the old version.
@@ -282,14 +284,16 @@ The logs contain the IP addresses of visitors. Each container keeps at most 30 M
 Plan them, because both sites go offline. Not only a reboot does this: an update of Docker
 itself also stops all containers.
 
-**What comes back.** The three containers of this project start again by themselves. In the
-other project only `consumer` does. Its Caddy, frontend, backend and both data stores have
-no restart policy, so **both sites stay offline until you start them by hand**.
+**What comes back.** All long-running containers of both projects have the restart policy
+`unless-stopped`, so they start again by themselves. A container that was stopped by hand
+before the reboot stays stopped. The one-time jobs `migrate` and `producer` of the other
+project do not run again.
 
 Before:
 
 ```sh
 docker ps --format '{{.Names}} {{.Status}}'      # everything healthy, note what runs
+docker inspect $(docker ps -q) --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}}'   # all unless-stopped
 cat /var/run/reboot-required.pkgs                # why a reboot is needed, if it is
 sudo apt update && apt list --upgradable         # look for docker and containerd
 ```
@@ -301,19 +305,7 @@ sudo apt upgrade
 sudo reboot
 ```
 
-After, connect again and start the containers of the other project in this order. Start
-them by name. `docker compose start` or `up` could also run its `producer` again, which
-must not happen without the preparation that project describes.
-
-```sh
-P=monitoring-failure-prediction
-docker start $P-timescaledb-1 $P-redpanda-1
-docker ps --format '{{.Names}} {{.Status}}'      # repeat until both are healthy
-docker start $P-backend-1 $P-frontend-1
-docker start $P-caddy-1
-```
-
-Do the same after an update that restarted Docker without a reboot. Then check:
+After, connect again and wait about two minutes. Then check:
 
 ```sh
 swapon --show                                    # /swapfile is active again
@@ -326,7 +318,19 @@ curl -s -o /dev/null -w '%{http_code}\n' https://89.167.113.165.sslip.io/api/ser
 Both must print 200. Run step 7 for this project, and open both sites in a browser. The
 demo data survives a reboot, but everyone is logged out.
 
-These steps follow from the settings of the containers. They were not tried with a real
+If a container of the other project is missing, start it by name, the data stores first.
+Do not use `docker compose start` or `up` for this. They could also run its `producer`
+again, which must not happen without the preparation that project describes.
+
+```sh
+P=monitoring-failure-prediction
+docker start $P-timescaledb-1 $P-redpanda-1
+docker ps --format '{{.Names}} {{.Status}}'      # repeat until both are healthy
+docker start $P-backend-1 $P-frontend-1 $P-consumer-1
+docker start $P-caddy-1
+```
+
+This section follows from the settings of the containers. It was not tried with a real
 reboot yet.
 
 ## Remove
