@@ -16,7 +16,8 @@ internet -> Caddy of the other project (80, 443)
 - The login page shows the demo password on purpose. The database password exists only in
   `.env` on the server. API keys of washers are random, stored as a hash and shown once.
 - Memory limits: PostgreSQL 192 MB, backend 512 MB, web 48 MB, together 752 MB. Measured
-  on a development machine (arm64): at most 393 MB during the end-to-end test and 4000 requests.
+  on an x86_64 machine: at most 377 MB in total, during the end-to-end test, 4000 requests
+  and a reset.
 
 Commands marked **computer** run on your own computer in the root of this repository. All
 others run on the server as a user who may use Docker.
