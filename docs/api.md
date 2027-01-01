@@ -41,6 +41,7 @@ Programs should check `code`; `detail` is for people and may change.
 | 404 | `LOAD_NOT_FOUND` | No load has this id. |
 | 404 | `NOT_RECALLED` | This load was not recalled, so there is no report. |
 | 404 | `SET_NOT_IN_LOAD` | The set is not in this load. |
+| 404 | `RECORD_NOT_FOUND` | No cycle record has this cycleId. |
 | 409 | `BARCODE_TAKEN` | The barcode is already registered. |
 | 409 | `TRANSITION_NOT_ALLOWED` | The transition is not in the table in [design.md](design.md#allowed-transitions). |
 | 409 | `LOAD_REQUIRED` | The transition follows from a washer or sterilizer load and cannot be requested directly. |
@@ -60,6 +61,8 @@ Programs should check `code`; `detail` is for people and may change.
 | 409 | `LOAD_EMPTY` | A load needs at least one set to start. |
 | 409 | `MACHINE_BUSY` | The machine already has a started load. |
 | 409 | `CYCLE_ID_CONFLICT` | The cycleId was already received with different content. |
+| 409 | `RECORD_MATCHED` | The cycle record belongs to a load, so it needs no review. |
+| 409 | `ALREADY_REVIEWED` | A cycle record is reviewed only once. |
 | 409 | `STALE_VERSION` | Someone else changed this. Reload it and try again. |
 | 422 | `SCHEMA_VERSION_UNKNOWN` | Only `schemaVersion` 1 is supported. |
 | 422 | `PROGRAM_NOT_ALLOWED` | The program does not count as evidence. |
@@ -326,7 +329,26 @@ without a load, newest first:
     "cycleStartedAt": "2026-01-01T00:00:00Z",
     "result": "FAIL",
     "faultCode": "DOOR_OPENED",
-    "receivedAt": "2026-01-01T00:03:21Z"
+    "receivedAt": "2026-01-01T00:03:21Z",
+    "review": null
   }
 ]
+```
+
+`POST /api/cycle-records/{cycleId}/review` marks an unmatched record as reviewed. It
+needs the role SUPERVISOR and a reason of at most 500 characters:
+
+```json
+{ "reason": "Test run after maintenance" }
+```
+
+The answer is 200 with the record. It stays in the list, and no set moves. `review`
+is then no longer null:
+
+```json
+{
+  "reviewedAt": "2026-01-01T09:00:00Z",
+  "reviewedBy": "demo-supervisor",
+  "reason": "Test run after maintenance"
+}
 ```

@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
@@ -228,6 +229,90 @@ class CycleRecordApiTest {
 		assertThat(api.stateOf(nextSet, technician)).isEqualTo("WASHING");
 	}
 
+	// Reviews of unmatched records
+
+	@Test
+	void aReviewIsSavedAndWrittenToTheAuditLog() throws Exception {
+		LoggedInUser supervisor = users.create(Role.SUPERVISOR);
+		String cycleId = unmatchedRecord();
+		String entry = "$[?(@.cycleId == '%s')].review".formatted(cycleId);
+		api.get("/api/cycle-records/unmatched", technician).andExpect(jsonPath(entry, hasItem((Object) null)));
+
+		review(cycleId, supervisor, "Test run").andExpect(status().isOk())
+			.andExpect(jsonPath("$.review.reviewedBy").value(supervisor.getUsername()))
+			.andExpect(jsonPath("$.review.reviewedAt").isNotEmpty())
+			.andExpect(jsonPath("$.review.reason").value("Test run"));
+
+		// The record is still listed, and the load is still waiting for its own record.
+		api.get("/api/cycle-records/unmatched", technician)
+			.andExpect(jsonPath(entry + ".reviewedBy", hasItem(supervisor.getUsername())))
+			.andExpect(jsonPath(entry + ".reason", hasItem("Test run")));
+		api.get(load, technician).andExpect(jsonPath("$.status").value("STARTED"));
+		assertThat(api.stateOf(barcode, technician)).isEqualTo("WASHING");
+
+		assertThat(jdbc.queryForMap("""
+				SELECT user_id, reason, before_state ->> 'reviewed' AS before, after_state ->> 'reviewed' AS after
+				FROM audit_event WHERE action = 'CYCLE_RECORD_REVIEWED' AND entity_id = ?""", cycleId))
+			.isEqualTo(Map.of("user_id", supervisor.getId(), "reason", "Test run", "before", "false", "after",
+					"true"));
+	}
+
+	@Test
+	void onlyASupervisorCanReviewARecord() throws Exception {
+		String cycleId = unmatchedRecord();
+
+		refused(review(cycleId, technician, "Test run"), 403, "FORBIDDEN");
+
+		assertThat(reviews(cycleId)).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{}", "{\"reason\": \" \"}" })
+	void aReviewNeedsAReason(String body) throws Exception {
+		String cycleId = unmatchedRecord();
+
+		refused(api.post("/api/cycle-records/" + cycleId + "/review", users.create(Role.SUPERVISOR), body), 400,
+				"BAD_REQUEST")
+			.andExpect(jsonPath("$.errors.reason").isNotEmpty());
+
+		assertThat(reviews(cycleId)).isZero();
+	}
+
+	@Test
+	void aRecordIsReviewedOnlyOnce() throws Exception {
+		LoggedInUser supervisor = users.create(Role.SUPERVISOR);
+		String cycleId = unmatchedRecord();
+		review(cycleId, supervisor, "First").andExpect(status().isOk());
+
+		refused(review(cycleId, supervisor, "Second"), 409, "ALREADY_REVIEWED");
+
+		assertThat(reviews(cycleId)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT review_reason FROM cycle_record WHERE cycle_id = ?", String.class,
+				cycleId))
+			.isEqualTo("First");
+	}
+
+	@Test
+	void twoReviewsTogetherAreSavedOnce() throws Exception {
+		LoggedInUser supervisor = users.create(Role.SUPERVISOR);
+		String cycleId = unmatchedRecord();
+
+		assertThat(together(() -> review(cycleId, supervisor, "One"), () -> review(cycleId, supervisor, "Two")))
+			.containsExactlyInAnyOrder(200, 409);
+
+		assertThat(reviews(cycleId)).isEqualTo(1);
+	}
+
+	@Test
+	void onlyAnUnmatchedRecordCanBeReviewed() throws Exception {
+		LoggedInUser supervisor = users.create(Role.SUPERVISOR);
+		Map<String, Object> matched = pass();
+		send(matched).andExpect(jsonPath("$.washerLoadId").value(idOf(load)));
+
+		refused(review((String) matched.get("cycleId"), supervisor, "Test run"), 409, "RECORD_MATCHED");
+		refused(review("UNKNOWN-1", supervisor, "Test run"), 404, "RECORD_NOT_FOUND");
+	}
+
 	@Test
 	void twoIdenticalRecordsTogetherChangeTheSetsOnce() throws Exception {
 		Map<String, Object> record = heaterTimeout();
@@ -269,6 +354,28 @@ class CycleRecordApiTest {
 				record.get("cycleId")))
 			.isNull();
 		assertThat(api.stateOf(barcode, technician)).isEqualTo("DECONTAMINATION");
+	}
+
+	/** Too old for the started load. */
+	private String unmatchedRecord() throws Exception {
+		Map<String, Object> record = startingAt(heaterTimeout(), Instant.now().minusSeconds(7200));
+		send(record).andExpect(status().isCreated()).andExpect(jsonPath("$.washerLoadId").value((Object) null));
+		return (String) record.get("cycleId");
+	}
+
+	private ResultActions review(String cycleId, LoggedInUser user, String reason) throws Exception {
+		return api.post("/api/cycle-records/" + cycleId + "/review", user, """
+				{"reason": "%s"}""".formatted(reason));
+	}
+
+	private int reviews(String cycleId) {
+		return jdbc.queryForObject(
+				"SELECT count(*) FROM audit_event WHERE action = 'CYCLE_RECORD_REVIEWED' AND entity_id = ?",
+				Integer.class, cycleId);
+	}
+
+	private static ResultActions refused(ResultActions result, int status, String code) throws Exception {
+		return result.andExpect(status().is(status)).andExpect(jsonPath("$.code").value(code));
 	}
 
 	private void waitUntilTheRecordIsBlocked() {

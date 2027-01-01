@@ -127,3 +127,25 @@ test('opens the overview for the next user after a logout', async () => {
   await userEvent.type(screen.getByLabelText('Password'), 'secret{Enter}')
   expect(await screen.findByRole('heading', { name: 'Overview' })).toBeDefined()
 })
+
+test('counts only the cycle records that nobody has reviewed', async () => {
+  const review = { reviewedAt: '2026-01-02T08:00:00Z', reviewedBy: 'super', reason: 'Test run' }
+  const answers = {
+    ...nothing,
+    'GET /api/cycle-records/unmatched': json([{ review: null }, { review }]),
+  }
+  fakeBackend(answers)
+  renderApp('/overview')
+
+  expect(
+    await screen.findByText('1 cycle record without a washer load has to be reviewed'),
+  ).toBeDefined()
+})
+
+test('reviewed cycle records need no attention', async () => {
+  const review = { reviewedAt: '2026-01-02T08:00:00Z', reviewedBy: 'super', reason: 'Test run' }
+  fakeBackend({ ...nothing, 'GET /api/cycle-records/unmatched': json([{ review }]) })
+  renderApp('/overview')
+
+  expect(await screen.findByText('Nothing needs attention right now.')).toBeDefined()
+})

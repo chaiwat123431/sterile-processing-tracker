@@ -53,7 +53,7 @@ function NeedsAttention() {
 
   const waiting = loads.data?.filter((load) => load.indicatorResult === 'PENDING').length
   const toInspect = sets.data && countLoaded(setsInInspection, isToInspect)
-  const unmatched = records.data?.length
+  const unmatched = records.data?.filter((record) => record.review === null).length
   const openRecalls = loads.data && countLoaded(recalls, isOpen)
   const nothingToDo = [waiting, toInspect, unmatched, openRecalls].every((count) => count === 0)
 
@@ -89,7 +89,10 @@ function NeedsAttention() {
         />
         <Task
           count={unmatched}
-          text={['cycle record fits no washer load', 'cycle records fit no washer load']}
+          text={[
+            'cycle record without a washer load has to be reviewed',
+            'cycle records without a washer load have to be reviewed',
+          ]}
           link="Show records"
           to="/washer-loads"
         />

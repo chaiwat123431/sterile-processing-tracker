@@ -84,6 +84,12 @@ export interface SterilizerLoad extends Load {
 
 export type WithSets<L extends Load> = L & { sets: SetSummary[] }
 
+export interface Review {
+  reviewedAt: string
+  reviewedBy: string
+  reason: string
+}
+
 export interface UnmatchedRecord {
   cycleId: string
   machineId: string
@@ -91,6 +97,7 @@ export interface UnmatchedRecord {
   result: Result
   faultCode: string | null
   receivedAt: string
+  review: Review | null
 }
 
 export type RecallCategory = 'IN_USE' | 'USED_AND_RETURNED' | 'QUARANTINED' | 'RETURNED_UNUSED'

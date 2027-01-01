@@ -2,10 +2,15 @@ package io.github.chaiwat123431.tracker.washing;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+
+import jakarta.persistence.LockModeType;
 
 interface CycleRecordRepository extends JpaRepository<CycleRecord, String> {
 
@@ -25,6 +30,12 @@ interface CycleRecordRepository extends JpaRepository<CycleRecord, String> {
 			value = "SELECT content = CAST(:content AS jsonb) FROM cycle_record WHERE cycle_id = :cycleId")
 	boolean hasContent(String cycleId, String content);
 
+	/** A second review waits here and then sees the first one. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select r from CycleRecord r where r.cycleId = :cycleId")
+	Optional<CycleRecord> findAndLock(String cycleId);
+
+	@EntityGraph(attributePaths = "reviewedBy")
 	List<CycleRecord> findByWasherLoadIdIsNullOrderByReceivedAtDesc();
 
 }
