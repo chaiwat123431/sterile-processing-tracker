@@ -64,10 +64,12 @@ Programs should check `code`; `detail` is for people and may change.
 | 409 | `RECORD_MATCHED` | The cycle record belongs to a load, so it needs no review. |
 | 409 | `ALREADY_REVIEWED` | A cycle record is reviewed only once. |
 | 409 | `STALE_VERSION` | Someone else changed this. Reload it and try again. |
+| 413 | `CONTENT_TOO_LARGE` | The request is larger than 64 KB. Only in the public demo. |
 | 422 | `SCHEMA_VERSION_UNKNOWN` | Only `schemaVersion` 1 is supported. |
 | 422 | `PROGRAM_NOT_ALLOWED` | The program does not count as evidence. |
 | 422 | `START_TIME_MISSING` | The record has no start time. |
 | 422 | `RECORD_INCONSISTENT` | The record contradicts itself. |
+| 429 | `TOO_MANY_LOGINS` | Too many login attempts from one address. Only in the public demo. |
 | 500 | `INTERNAL_ERROR` | Unexpected error. Details are only in the server log. |
 
 Other HTTP errors, such as 404 for an unknown path, use the HTTP status name as

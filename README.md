@@ -50,3 +50,8 @@ docker compose up -d
 cd frontend && npx playwright install chromium
 DEMO_PASSWORD=... npm run e2e
 ```
+
+## Public demo
+
+[deploy/README.md](deploy/README.md) describes how the public demo is deployed, updated
+and removed.
