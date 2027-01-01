@@ -487,6 +487,18 @@ leave the application.
 cycle record that also exists outside the demo. Also rejected: inserting the demo
 data with SQL, which could create states that the rules do not allow.
 
+### DR-028: A recall is open until all its sets are back in decontamination
+
+The overview shows recalls that still need work. The backend does not store when a
+recall is finished, so the overview derives it from the report: a recall is open while
+at least one of its sets is still in the affected round, which means in use or in
+quarantine. The Recalls page always lists every recall, open or not. An open recall
+says nothing about the follow-up of a case where a set was used.
+
+**Rejected:** showing every recall on the overview. The list would only grow, and a
+new recall would be easy to miss. Also rejected: a button to close a recall. It needs
+a new endpoint and a rule about who may close it.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
