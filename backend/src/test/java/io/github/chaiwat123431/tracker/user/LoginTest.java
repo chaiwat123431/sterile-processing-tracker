@@ -67,6 +67,15 @@ class LoginTest {
 	}
 
 	@Test
+	void theTokenCookieIsSecureOverHttps() throws Exception {
+		Cookie token = mockMvc.perform(get("/api/auth/me").secure(true)).andReturn().getResponse().getCookie("XSRF-TOKEN");
+
+		assertThat(token).isNotNull();
+		assertThat(token.getSecure()).isTrue();
+		assertThat(token.getAttribute("SameSite")).isEqualTo("Lax");
+	}
+
+	@Test
 	void refusesAWrongPassword() throws Exception {
 		mockMvc.perform(post("/api/auth/login").param("username", username).param("password", "wrong").with(csrf()))
 			.andExpect(status().isUnauthorized())

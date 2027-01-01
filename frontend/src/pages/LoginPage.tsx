@@ -5,6 +5,7 @@ import { Brand } from '../components/Brand.tsx'
 import { Disclaimer } from '../components/Disclaimer.tsx'
 import { ChangeError, ErrorBox } from '../components/errors.tsx'
 import { Button, Notice, Page, TextField } from '../components/ui.tsx'
+import { TONES } from '../tones.ts'
 
 const STEPS = ['Wash', 'Inspect', 'Sterilize', 'Store', 'Use']
 
@@ -32,6 +33,7 @@ export function LoginPage({ expired }: { expired: boolean }) {
           {expired && (
             <Notice tone="warning">Your session has ended. Log in again to continue.</Notice>
           )}
+          <DemoAccounts />
           <form onSubmit={submit} className="space-y-3">
             <TextField label="Username" name="username" autoComplete="username" required autoFocus />
             <TextField
@@ -53,6 +55,36 @@ export function LoginPage({ expired }: { expired: boolean }) {
         </Page>
       </main>
     </div>
+  )
+}
+
+/** Only in the public demo. Its build sets the password, see frontend/Dockerfile. */
+function DemoAccounts() {
+  const password = import.meta.env.VITE_DEMO_PASSWORD
+  if (!password) {
+    return null
+  }
+  return (
+    <section aria-labelledby="demo-title" className={`space-y-2 rounded-md p-3 ${TONES.info}`}>
+      <h2 id="demo-title" className="font-semibold">
+        Public demo
+      </h2>
+      <ul className="list-disc pl-5">
+        <li>
+          Supervisor: <strong>demo-supervisor</strong>
+        </li>
+        <li>
+          Technician: <strong>demo-technician</strong>
+        </li>
+      </ul>
+      <p>
+        Password for both: <strong>{password}</strong>
+      </p>
+      <p>
+        All data is fictional and is reset every night. Everyone can see what you enter, so do not
+        enter real data.
+      </p>
+    </section>
   )
 }
 

@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import {
   fakeBackend,
   json,
@@ -10,6 +10,8 @@ import {
   supervisor,
   technician,
 } from './testBackend.tsx'
+
+afterEach(() => vi.unstubAllEnvs())
 
 const notLoggedIn = problem(401, 'NOT_LOGGED_IN', 'Log in first.')
 
@@ -50,6 +52,26 @@ test('shows a wrong password', async () => {
   await userEvent.type(screen.getByLabelText('Password'), 'wrong{Enter}')
 
   expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password.')
+})
+
+test('the demo build shows the demo accounts', async () => {
+  vi.stubEnv('VITE_DEMO_PASSWORD', 'public-password')
+  fakeBackend({ 'GET /api/auth/me': notLoggedIn })
+  renderApp('/')
+
+  const demo = await screen.findByRole('region', { name: 'Public demo' })
+  expect(demo.textContent).toContain('demo-supervisor')
+  expect(demo.textContent).toContain('demo-technician')
+  expect(demo.textContent).toContain('public-password')
+  expect(demo.textContent).toContain('fictional and is reset every night')
+})
+
+test('other builds do not mention the demo', async () => {
+  fakeBackend({ 'GET /api/auth/me': notLoggedIn })
+  renderApp('/')
+
+  await screen.findByRole('heading', { name: 'Log in' })
+  expect(screen.queryByText(/demo/i)).toBeNull()
 })
 
 test('logs out and hides all data', async () => {

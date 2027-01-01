@@ -10,6 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import jakarta.servlet.DispatcherType;
@@ -35,7 +36,10 @@ class SecurityConfig {
 			.logoutUrl("/api/auth/logout")
 			.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)));
 
-		http.csrf(csrf -> csrf.spa());
+		// JavaScript has to read this cookie, so it cannot be HttpOnly.
+		CookieCsrfTokenRepository csrfCookie = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		csrfCookie.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+		http.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfCookie));
 
 		// Security errors go through ApiExceptionHandler, so all errors look the same.
 		http.exceptionHandling(handling -> handling

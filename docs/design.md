@@ -356,11 +356,14 @@ be stored somewhere in the browser where scripts often can read it.
 
 ### DR-016: One origin in production
 
-The backend serves the built frontend, so the browser talks to one origin and no
-CORS rules are needed.
+One web server delivers the built frontend and passes `/api` on to the backend, so the
+browser talks to one origin and no CORS rules are needed. During development Vite does the
+same.
 
 **Rejected:** hosting the frontend separately. It needs CORS and cookies that
-work across sites, which is more to configure and easier to get wrong.
+work across sites, which is more to configure and easier to get wrong. Also rejected:
+the backend delivers the frontend itself, which was the first plan. A separate web server
+can limit login attempts and request sizes before they reach the backend.
 
 ### DR-017: Demo users work only in the demo profile
 
@@ -518,6 +521,27 @@ first review. The database refuses an incomplete review and a review of a matche
 **Rejected:** deleting the record. It is evidence that a cycle took place. Also rejected:
 hiding it after some days, because nobody would have to look at it.
 
+### DR-030: The public demo is open to everyone and starts again every night
+
+The demo runs in three containers behind the HTTPS proxy of another project on the same
+server, see [deploy/README.md](../deploy/README.md). Only the web container can be reached
+by that proxy. All containers have memory and CPU limits (*assumption*), so that the demo
+cannot slow down the other project much.
+
+- The demo password is public, and the login page of this build shows it. So an account is
+  never locked after failed logins, because anyone could lock out everyone. Instead the web
+  server allows 10 login attempts per minute for each address (*assumption*), because every
+  attempt costs a BCrypt calculation.
+- Requests are limited to 64 KB (*assumption*). The largest normal request is far smaller.
+- The web server tells the backend that every request came over HTTPS, which makes the
+  cookies Secure. This is true because only the HTTPS proxy can reach it.
+- Everyone can change the data, so a script drops the database every night. The backend
+  then creates the tables and the demo data in the normal way (DR-027).
+
+**Rejected:** deleting the rows. The audit log refuses it (DR-012), and a way around that
+rule should not exist in the code. Also rejected: a read-only demo, because the recall can
+only be understood by trying it.
+
 ## Gaps in the specification
 
 Rules that were missing, unclear or in conflict in `CLAUDE.md`. We chose the
@@ -546,15 +570,15 @@ option that is safest for a set: when in doubt, it is reprocessed.
 - Sterilizer results are typed in by a user, not sent by the machine.
 - There is no screen or endpoint to manage users. Outside the demo profile they
   are added in the database.
-- Failed logins are not limited or locked out.
+- Failed logins are limited only by the web server of the public demo (DR-030), not by the
+  backend itself.
+- In the public demo, visitors see what others typed until the next reset.
 - An API key cannot be replaced or withdrawn yet. This needs a change in the
   database.
 - Issuing cannot be undone. A set issued by mistake goes back through
   DECONTAMINATION and its round keeps the case reference.
 - An unused open load cannot be deleted, only emptied and used again.
 - Machines can only be registered through the API, there is no screen for it yet.
-- The backend does not serve the built frontend yet (DR-016). During development
-  the Vite server passes `/api` on to the backend, which also gives one origin.
 - The Overview, Inspection and Issue pages send one request for each set in
   INSPECTION or STORAGE, and the Overview one for each recalled load, because the lists
   do not contain these details. With many sets this is slow. An endpoint with a summary

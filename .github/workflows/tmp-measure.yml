@@ -1,0 +1,38 @@
+name: Temporary measurement
+on:
+  push:
+    branches: [feat/deploy-demo]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          R=ghcr.io/chaiwat123431/sterile-processing-tracker
+          docker build -q -t ${R}-backend:ci backend & docker build -q -t ${R}-web:ci frontend &
+          (cd frontend && npm ci && npx playwright install --with-deps chromium) >/dev/null & wait
+          docker network create steril-edge
+          printf 'IMAGE_TAG=ci\nPOSTGRES_PASSWORD=%s\n' $(openssl rand -hex 24) > deploy/.env
+          (cd deploy && time docker compose up -d --wait)
+          printf '{\n local_certs\n}\nsteril.demo.localhost {\n reverse_proxy steril-web:8080\n}\n' > /tmp/Caddyfile
+          docker run -d --network steril-edge -p 8443:443 -v /tmp/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2-alpine
+      - run: |
+          uname -m; docker version --format '{{.Server.Version}}'; docker compose version
+          (while [ ! -f /tmp/stop ]; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep steril-demo; done > /tmp/mem) &
+          cd frontend
+          cat > pw.tmp.config.ts <<'C'
+          import { defineConfig, devices } from '@playwright/test'
+          export default defineConfig({ testDir: './e2e', timeout: 60000, expect: { timeout: 10000 }, use: { ...devices['Desktop Chrome'], baseURL: 'https://steril.demo.localhost:8443', ignoreHTTPSErrors: true } })
+          C
+          DEMO_PASSWORD=steril-demo npx playwright test -c pw.tmp.config.ts
+          H=https://steril.demo.localhost:8443; C="curl -sk --resolve steril.demo.localhost:8443:127.0.0.1 -b /tmp/j -c /tmp/j"
+          $C -o /dev/null $H/api/auth/me; T=$(awk '/XSRF/{print $7}' /tmp/j)
+          $C -o /dev/null -w 'login %{http_code}\n' -H "X-XSRF-TOKEN: $T" -d 'username=demo-supervisor&password=steril-demo' $H/api/auth/login
+          time seq 4000 | xargs -P 20 -n 50 sh -c 'for i in "$@"; do printf "url=https://steril.demo.localhost:8443/api/sets\noutput=/dev/null\n"; done | curl -sk --resolve steril.demo.localhost:8443:127.0.0.1 -b /tmp/j -w "%{http_code}\n" -K -' x | sort | uniq -c
+          time ../deploy/reset-demo.sh
+          touch /tmp/stop; sleep 3
+          echo peak; sort /tmp/mem | sed 's/MiB.*//' | awk '{if($2>m[$1])m[$1]=$2} END{for(k in m){print k,m[k]; s+=m[k]} print "sum",s}'
+          docker stats --no-stream; docker inspect steril-demo-backend-1 --format 'restarts {{.RestartCount}} oom {{.State.OOMKilled}}'
