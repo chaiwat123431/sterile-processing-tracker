@@ -159,3 +159,7 @@ DEMO_PASSWORD=my-local-password npm run e2e
 
 The full list is in [docs/design.md](docs/design.md#known-limits). How the demo runs on its
 server is described in [deploy/README.md](deploy/README.md).
+
+## License
+
+[MIT](LICENSE)

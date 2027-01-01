@@ -8,8 +8,13 @@ COPY . .
 ENV VITE_DEMO_PASSWORD=steril-demo
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+# Security fixes that are newer than the base image. Without root, nginx can only write
+# to /tmp, so its process id file moves there.
+RUN apk upgrade --no-cache \
+    && sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /build/dist /usr/share/nginx/html
+USER 101:101
 EXPOSE 8080

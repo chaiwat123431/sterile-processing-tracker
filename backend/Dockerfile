@@ -11,6 +11,8 @@ RUN ./mvnw -B -q package -DskipTests \
     && mv extracted/*.jar extracted/app.jar
 
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+# Security fixes that are newer than the base image.
+RUN apk upgrade --no-cache
 WORKDIR /app
 # The libraries change rarely, so most updates only download the small layer after them.
 COPY --from=build /build/extracted/lib lib
