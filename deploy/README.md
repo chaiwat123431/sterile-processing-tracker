@@ -289,6 +289,9 @@ itself also stops all containers.
 before the reboot stays stopped. The one-time jobs `migrate` and `producer` of the other
 project do not run again.
 
+This was tried with a real reboot on 31 December 2026. Nothing had to be started by hand.
+The other site was offline for about 30 seconds and the demo for about 50.
+
 Before:
 
 ```sh
@@ -304,6 +307,9 @@ Update and reboot:
 sudo apt upgrade
 sudo reboot
 ```
+
+`apt` may keep back some packages, such as `docker-ce`, because they need more than a normal
+upgrade. Do not force them together with other updates.
 
 After, connect again and wait about two minutes. Then check:
 
@@ -329,9 +335,6 @@ docker ps --format '{{.Names}} {{.Status}}'      # repeat until both are healthy
 docker start $P-backend-1 $P-frontend-1 $P-consumer-1
 docker start $P-caddy-1
 ```
-
-This section follows from the settings of the containers. It was not tried with a real
-reboot yet.
 
 ## Remove
 
